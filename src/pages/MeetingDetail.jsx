@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Clock, MapPin, FileText, Sheet, Pencil, Trash2, ScanLine, Check, X, Search, Download, RefreshCw, CloudOff, Cloud, Users, KeyRound, Plus,
+  ArrowLeft, Clock, MapPin, FileText, Sheet, Pencil, Trash2, ScanLine, Check, X, Search, Download, RefreshCw, CloudOff, Cloud, Users, KeyRound, Plus, PlayCircle,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -115,6 +115,28 @@ export default function MeetingDetail() {
 
   const mine = attMap[profile.id];
   const isPast = new Date(m.starts_at) < new Date();
+  const startsLater = new Date(m.starts_at).getTime() - Date.now() > 5 * 60e3;
+
+  // przesunięcie spotkania na „teraz” (z zachowaniem długości) – np. gdy zaczynamy wcześniej
+  const startNow = async () => {
+    const dur = m.ends_at ? new Date(m.ends_at) - new Date(m.starts_at) : 90 * 60e3;
+    const ok = await confirm({
+      title: 'Rozpocząć spotkanie teraz?',
+      message: `Termin zmieni się z ${fmtWeekday(m.starts_at)}, ${fmtTime(m.starts_at)} na teraz (${fmtTime(new Date())}), a koniec przesunie się o tyle samo. Od razu będzie można sprawdzać obecność.`,
+      confirmText: 'Rozpocznij teraz',
+    });
+    if (!ok) return;
+    try {
+      const now = new Date();
+      now.setSeconds(0, 0);
+      await api.saveMeeting({ id: m.id, starts_at: now.toISOString(), ends_at: new Date(now.getTime() + Math.max(dur, 15 * 60e3)).toISOString() });
+      toast.success('Spotkanie rozpoczęte – termin zaktualizowany');
+      await load();
+      if (mp.scan) setRoomCode(true);
+    } catch (e) {
+      toast.error(e);
+    }
+  };
   const mp = meetingPerms(profile, perms, m, access, eventInfo?.mine, eventInfo?.roles);
 
   return (
@@ -176,6 +198,17 @@ export default function MeetingDetail() {
             </div>
           )}
         </div>
+        {mp.edit && startsLater && (
+          <div className="start-now">
+            <div style={{ flex: '1 1 200px' }}>
+              <b className="small">Zaczynacie wcześniej?</b>
+              <div className="tiny muted">Przesuń spotkanie na teraz – od razu ruszy sprawdzanie obecności.</div>
+            </div>
+            <button className="btn btn-primary btn-sm" onClick={startNow}>
+              <PlayCircle size={16} /> Rozpocznij teraz
+            </button>
+          </div>
+        )}
         {m.description && (
           <p className="pre" style={{ marginTop: 14, color: 'var(--navy-800)' }}>
             {m.description}
