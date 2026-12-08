@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, User, QrCode, CalendarDays, Megaphone, Users, ArrowLeft, Sparkles } from 'lucide-react';
 import { api, isDemo } from '../api';
 import { useAuth } from '../auth';
-import { gear, useToast } from '../components/ui';
+import { gear, kulturkaGear, useToast } from '../components/ui';
 import { DemoRibbon, RotateLock } from '../components/Layout';
 import { ROLE_LABELS } from '../lib/perms';
 
@@ -15,10 +15,10 @@ function AuthShell({ children }) {
         <section className="auth-hero">
           <img src={gear} className="gear-bg" alt="" />
           <div className="row" style={{ gap: 14, position: 'relative' }}>
-            <img src="./logo-ss-pwr.jpg" alt="Samorząd Studencki PWr" style={{ width: 64, borderRadius: 16 }} />
+            <img src={kulturkaGear} alt="Kulturka" style={{ width: 72, height: 72 }} />
             <div style={{ fontFamily: 'var(--font-display)', lineHeight: 1.2 }}>
-              <b style={{ fontSize: 18, letterSpacing: '0.04em' }}>KULTURKA</b>
-              <div style={{ fontSize: 13, opacity: 0.9 }}>Samorząd Studencki Politechniki Wrocławskiej</div>
+              <b style={{ fontSize: 22, letterSpacing: '0.06em' }}>KULTURKA</b>
+              <div style={{ fontSize: 13, opacity: 0.9 }}>Komisja Kultury i Projektów</div>
             </div>
           </div>
           <div style={{ position: 'relative' }}>
@@ -39,14 +39,15 @@ function AuthShell({ children }) {
               </span>
             </div>
           </div>
-          <div className="small" style={{ opacity: 0.85, position: 'relative' }}>
-            © {new Date().getFullYear()} Samorząd Studencki PWr · Komisja Kultury i Projektów
+          <div className="row row-wrap" style={{ position: 'relative', gap: 16, alignItems: 'flex-end' }}>
+            <img src="./ss-pwr-poziome-biale.png" alt="Samorząd Studencki Politechniki Wrocławskiej" style={{ height: 44, width: 'auto' }} />
+            <span className="small" style={{ opacity: 0.85 }}>© {new Date().getFullYear()} Komisja Kultury i Projektów</span>
           </div>
         </section>
         <section className="auth-panel">
           <div className="auth-box">
             <div className="auth-logo-mobile">
-              <img src="./logo-ss-pwr.jpg" alt="" />
+              <img src="./kulturka-icon.png" alt="Kulturka" />
               <div>
                 <b>Kulturka</b>
                 <div className="small muted">Komisja Kultury i Projektów SS PWr</div>

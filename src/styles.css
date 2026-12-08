@@ -2688,3 +2688,73 @@ a.social-chip:hover {
   background: var(--sky-50);
   border: 1px dashed var(--sky-300);
 }
+
+/* ---------- logo Kulturki ---------- */
+.brand-logo {
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(13, 36, 54, 0.18));
+}
+
+/* ---------- menu rozwijane (telefon) ---------- */
+.drawer-close {
+  margin-left: auto;
+  border: 0;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+.drawer-backdrop {
+  display: none;
+}
+@media (max-width: 860px) {
+  .sidebar {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100dvh;
+    width: min(84vw, 310px);
+    z-index: 260;
+    padding-top: calc(18px + var(--safe-t));
+    padding-bottom: calc(16px + var(--safe-b));
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+    box-shadow: 18px 0 50px -20px rgba(13, 36, 54, 0.6);
+  }
+  .sidebar.open {
+    transform: none;
+  }
+  .sidebar .nav a {
+    padding: 12px 12px;
+  }
+  .sidebar-user {
+    margin-top: 18px;
+  }
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 250;
+    background: rgba(13, 36, 54, 0.45);
+    backdrop-filter: blur(2px);
+    animation: fade 0.15s ease;
+  }
+  body.drawer-open {
+    overflow: hidden;
+  }
+  .topbar .menu-btn {
+    margin-right: 2px;
+  }
+  .topbar .brand-text span {
+    display: none;
+  }
+}

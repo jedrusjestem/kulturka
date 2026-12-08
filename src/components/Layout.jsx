@@ -1,6 +1,6 @@
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
-import { Home, Megaphone, CalendarDays, Users, UserRound, QrCode, ShieldCheck, LogOut, Smartphone, PartyPopper, Bug, MessageSquareWarning, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { Home, Megaphone, CalendarDays, Users, UserRound, QrCode, ShieldCheck, LogOut, Smartphone, PartyPopper, Bug, MessageSquareWarning, Sparkles, Menu, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import FeedbackModal from './FeedbackModal';
 import { useAuth } from '../auth';
 import { api, isDemo } from '../api';
@@ -34,11 +34,26 @@ export default function Layout() {
     { to: '/czlonkowie', icon: Users, label: 'Członkowie' },
   ];
   const [feedback, setFeedback] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  // zamknij menu po przejściu na inną stronę
+  useEffect(() => setDrawer(false), [loc.pathname]);
+  useEffect(() => {
+    document.body.classList.toggle('drawer-open', drawer);
+    const k = (e) => e.key === 'Escape' && setDrawer(false);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [drawer]);
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <Brand />
+      {drawer && <div className="drawer-backdrop" onClick={() => setDrawer(false)} />}
+      <aside className={`sidebar ${drawer ? 'open' : ''}`}>
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <Brand />
+          <button className="drawer-close hide-desktop" onClick={() => setDrawer(false)} aria-label="Zamknij menu">
+            <X size={22} />
+          </button>
+        </div>
         <nav className="nav">
           {main.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}>
@@ -61,7 +76,7 @@ export default function Layout() {
             <UserRound size={20} />
             Mój profil
           </NavLink>
-          <a href="#" onClick={(e) => { e.preventDefault(); setFeedback(true); }}>
+          <a href="#" onClick={(e) => { e.preventDefault(); setDrawer(false); setFeedback(true); }}>
             <Bug size={20} />
             Zgłoś problem
           </a>
@@ -99,6 +114,9 @@ export default function Layout() {
       <div className="main">
         {isDemo && <DemoRibbon />}
         <header className="topbar">
+          <button className="btn btn-icon menu-btn" onClick={() => setDrawer(true)} aria-label="Otwórz menu">
+            <Menu size={20} />
+          </button>
           <Brand />
           <div className="spacer" />
           {perms.board && (

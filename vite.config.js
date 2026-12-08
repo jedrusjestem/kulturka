@@ -9,7 +9,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'gear.svg', 'logo-ss-pwr.jpg'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'gear.svg', 'kulturka-gear.png', 'kulturka-icon.png', 'ss-pwr-poziome-biale.png', 'ss-pwr-poziome.png'],
       manifest: {
         name: 'Kulturka – Komisja Kultury i Projektów SS PWr',
         short_name: 'Kulturka',

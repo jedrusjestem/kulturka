@@ -4,8 +4,9 @@ import { X, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { initials } from '../lib/format';
 import { ROLE_LABELS, activeAssignments } from '../lib/perms';
 import gear from '../assets/gear.svg';
+import kulturkaGear from '../assets/kulturka-gear.png';
 
-export { gear };
+export { gear, kulturkaGear };
 
 const AVATAR_COLORS = ['#45b0e5', '#2394d0', '#5aa9d6', '#3d8fc4', '#6cc0e8', '#1f84bd', '#4aa0cf'];
 
@@ -65,7 +66,8 @@ function darken(hex) {
 }
 
 export function Logo({ size = 44 }) {
-  return <img src={gear} className="brand-logo" style={{ width: size, height: size }} alt="" />;
+  // oficjalna zębatka Kulturki
+  return <img src={kulturkaGear} className="brand-logo" style={{ width: size, height: size }} alt="Kulturka" />;
 }
 
 export function Spinner({ center }) {
