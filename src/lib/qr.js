@@ -33,3 +33,25 @@ export function profileUrl(userId) {
   const base = window.location.origin + window.location.pathname;
   return `${base}#/u/${userId}`;
 }
+
+// ---------------------------------------------------------------------
+//  Kod sali: rotujący co 15 s link do samodzielnego potwierdzenia obecności
+//  (ten sam algorytm w SQL: public.self_check_in)
+// ---------------------------------------------------------------------
+export const CHECKIN_WINDOW_SECONDS = 15;
+export const checkinWindow = (date = Date.now()) => Math.floor(date / 1000 / CHECKIN_WINDOW_SECONDS);
+
+export async function makeCheckinCode(secret, meetingId, w) {
+  return (await hmacHex(secret, `CI.${meetingId}.${w}`)).slice(0, 10);
+}
+
+export function checkinUrl(meetingId, w, code) {
+  const base = window.location.origin + window.location.pathname;
+  return `${base}#/obecnosc/${meetingId}/${w}/${code}`;
+}
+
+/** Rozpoznaje link kodu sali (z aparatu albo skanera w aplikacji) */
+export function parseCheckinUrl(text) {
+  const m = String(text || '').match(/#\/obecnosc\/([0-9a-f-]{36})\/(\d+)\/([0-9a-f]{10})/i);
+  return m ? { meetingId: m[1], w: Number(m[2]), code: m[3].toLowerCase() } : null;
+}

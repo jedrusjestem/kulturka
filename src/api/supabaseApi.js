@@ -250,6 +250,18 @@ export function createSupabaseApi(url, anonKey) {
           .upsert({ meeting_id: meetingId, user_id: userId, present, method: 'manual' }, { onConflict: 'meeting_id,user_id' })
       );
     },
+    async getCheckin(meetingId) {
+      return check(await sb.from('meeting_checkin').select('*').eq('meeting_id', meetingId).maybeSingle());
+    },
+    async setCheckinOpen(meetingId, open) {
+      check(await sb.rpc('set_checkin_open', { p_meeting: meetingId, p_open: open }));
+    },
+    async rotateCheckin(meetingId) {
+      check(await sb.rpc('rotate_checkin', { p_meeting: meetingId }));
+    },
+    async selfCheckIn(meetingId, w, code) {
+      return check(await sb.rpc('self_check_in', { p_meeting: meetingId, p_window: w, p_code: code }));
+    },
     async scanAttendance(meetingId, payload, scannedAt) {
       return check(
         await sb.rpc('scan_attendance', { p_meeting: meetingId, p_payload: payload, p_scanned_at: scannedAt })

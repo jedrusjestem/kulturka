@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, Megaphone, QrCode, Users, ScanLine, ChevronRight, MapPin, ShieldCheck, TrendingUp, PartyPopper, MessageSquareWarning } from 'lucide-react';
 import InstallHint from '../components/InstallHint';
 import { EVENT_ROLE_LABELS } from '../lib/perms';
+import { ScanRoomCode } from '../components/CheckIn';
+import { useState as useStateH } from 'react';
 import { eventDates } from './Events';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -30,6 +32,7 @@ function greeting() {
 
 export default function HomePage() {
   const { profile, perms, counts } = useAuth();
+  const [scanRoom, setScanRoom] = useStateH(false);
   const [data, setData] = useState(null);
 
   useEffect(() => {
@@ -75,7 +78,10 @@ export default function HomePage() {
           <CustomRoleBadges profile={profile} />
         </div>
         <div className="hero-actions">
-          <Link to="/moj-qr" className="btn">
+          <button className="btn" onClick={() => setScanRoom(true)}>
+            <ScanLine size={18} /> Zeskanuj kod z sali
+          </button>
+          <Link to="/moj-qr" className="btn alt">
             <QrCode size={18} /> Mój kod QR
           </Link>
           {today && perms.scan && (
@@ -259,6 +265,7 @@ export default function HomePage() {
           )}
         </div>
       </section>
+      {scanRoom && <ScanRoomCode onClose={() => setScanRoom(false)} />}
     </div>
   );
 }

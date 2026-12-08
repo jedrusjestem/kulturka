@@ -11,6 +11,8 @@ import { DateChip } from './Home';
 import { fmtDate, fmtTime, fmtWeekday, normalize, relTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import { isMemberRole, meetingPerms } from '../lib/perms';
+import { CheckInDisplay, ScanRoomCode } from '../components/CheckIn';
+import { QrCode } from 'lucide-react';
 
 export async function requestSync() {
   try {
@@ -36,6 +38,8 @@ export default function MeetingDetail() {
   const [edit, setEdit] = useState(false);
   const [access, setAccess] = useState([]);
   const [eventInfo, setEventInfo] = useState(null);
+  const [roomCode, setRoomCode] = useState(false);
+  const [scanRoom, setScanRoom] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -218,13 +222,20 @@ export default function MeetingDetail() {
       {(m.event_id ? mp.del : perms.board) && <RoleAccess meetingId={m.id} access={access} onChange={load} />}
 
       {!mp.scan ? (
-        <div className={`alert ${mine?.present ? 'alert-success' : ''}`}>
+        <div className={`alert ${mine?.present ? 'alert-success' : ''}`} style={{ flexWrap: 'wrap' }}>
           {mine?.present ? <Check size={18} /> : <Users size={18} />}
-          {mine?.present
-            ? `Twoja obecność została odnotowana${mine.method === 'qr' ? ' (kod QR)' : ''}.`
-            : isPast
-              ? 'Nie odnotowano Twojej obecności na tym spotkaniu.'
-              : 'Na spotkaniu pokaż zarządowi swój kod QR (zakładka „Mój kod QR”).'}
+          <div style={{ flex: '1 1 200px' }}>
+            {mine?.present
+              ? `Twoja obecność została odnotowana${mine.method === 'qr' ? ' (kod QR)' : mine.method === 'self' ? ' (kod z sali)' : ''}.`
+              : isPast
+                ? 'Nie odnotowano Twojej obecności na tym spotkaniu.'
+                : 'Na spotkaniu zeskanuj kod wyświetlany na sali albo pokaż zarządowi swój kod QR.'}
+          </div>
+          {!mine?.present && !isPast && (
+            <button className="btn btn-primary btn-sm" onClick={() => setScanRoom(true)}>
+              <ScanLine size={15} /> Zeskanuj kod z sali
+            </button>
+          )}
         </div>
       ) : (
         <div className="card">
@@ -238,6 +249,9 @@ export default function MeetingDetail() {
             <div className="row">
               <button className="btn btn-ghost btn-sm" onClick={exportCsv}>
                 <Download size={15} /> CSV
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setRoomCode(true)}>
+                <QrCode size={16} /> Kod na salę
               </button>
               <Link to={`/spotkania/${m.id}/skaner`} className="btn btn-primary btn-sm">
                 <ScanLine size={16} /> Skanuj QR
@@ -264,7 +278,7 @@ export default function MeetingDetail() {
                       {p.full_name}
                     </b>
                     <span className="tiny muted">
-                      {a ? (a.present ? `obecny · ${a.method === 'qr' ? 'QR' : 'ręcznie'}` : 'nieobecny') : 'nie sprawdzono'}
+                      {a ? (a.present ? `obecny · ${a.method === 'qr' ? 'QR' : a.method === 'self' ? 'kod z sali' : 'ręcznie'}` : 'nieobecny') : 'nie sprawdzono'}
                     </span>
                   </div>
                   <div className="att-toggle">
@@ -284,6 +298,18 @@ export default function MeetingDetail() {
           </div>
         </div>
       )}
+
+      {roomCode && (
+        <CheckInDisplay
+          meeting={m}
+          total={people.length}
+          onClose={() => {
+            setRoomCode(false);
+            load();
+          }}
+        />
+      )}
+      {scanRoom && <ScanRoomCode onClose={() => setScanRoom(false)} />}
 
       {edit && (
         <MeetingForm

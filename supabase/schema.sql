@@ -1829,3 +1829,105 @@ where p.id = auth.uid()
 
 revoke all on public.member_profiles from anon;
 grant select on public.member_profiles to authenticated;
+
+
+-- #####################################################################
+--  CZĘŚĆ 6: KOD SALI – SAMODZIELNE ZAZNACZANIE OBECNOŚCI
+-- #####################################################################
+--  Osoba sprawdzająca obecność wyświetla na ekranie kod QR, który zmienia się co 15 s.
+--  Członek skanuje go i potwierdza obecność. Zabezpieczenia przed zdjęciem/zrzutem ekranu:
+--   • kod jest ważny ok. 30 s (bieżące + poprzednie okno 15 s),
+--   • działa tylko, gdy sprawdzanie jest WŁĄCZONE na ekranie sali,
+--   • tylko w czasie spotkania (od 2 h przed do 2 h po),
+--   • „przelosowanie” zmienia sekret – wszystkie wcześniejsze kody przestają działać.
+
+alter table public.attendance drop constraint if exists attendance_method_check;
+alter table public.attendance add constraint attendance_method_check check (method in ('manual', 'qr', 'self'));
+
+create table if not exists public.meeting_checkin (
+  meeting_id  uuid primary key references public.meetings (id) on delete cascade,
+  secret      text not null default encode(extensions.gen_random_bytes(20), 'hex'),
+  open        boolean not null default false,
+  opened_by   uuid references public.profiles (id) on delete set null,
+  opened_at   timestamptz,
+  rotated_at  timestamptz not null default now()
+);
+alter table public.meeting_checkin enable row level security;
+-- sekret widzi tylko osoba z uprawnieniem do sprawdzania obecności na tym spotkaniu
+create policy checkin_read on public.meeting_checkin for select to authenticated using (public.has_meeting_perm(meeting_id, 'scan'));
+
+-- włączenie / wyłączenie kodu sali
+create or replace function public.set_checkin_open(p_meeting uuid, p_open boolean) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.has_meeting_perm(p_meeting, 'scan') then
+    raise exception 'Brak uprawnień do sprawdzania obecności na tym spotkaniu';
+  end if;
+  insert into public.meeting_checkin (meeting_id, open, opened_by, opened_at)
+  values (p_meeting, p_open, auth.uid(), case when p_open then now() end)
+  on conflict (meeting_id) do update
+    set open = excluded.open,
+        opened_by = case when excluded.open then auth.uid() else meeting_checkin.opened_by end,
+        opened_at = case when excluded.open then now() else meeting_checkin.opened_at end;
+end $$;
+
+-- przelosowanie kodu (nowy sekret)
+create or replace function public.rotate_checkin(p_meeting uuid) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.has_meeting_perm(p_meeting, 'scan') then
+    raise exception 'Brak uprawnień do sprawdzania obecności na tym spotkaniu';
+  end if;
+  insert into public.meeting_checkin (meeting_id) values (p_meeting) on conflict (meeting_id) do nothing;
+  update public.meeting_checkin set secret = encode(gen_random_bytes(20), 'hex'), rotated_at = now() where meeting_id = p_meeting;
+end $$;
+
+-- samodzielne potwierdzenie obecności kodem z ekranu sali
+-- kod = pierwsze 10 znaków hex HMAC-SHA256(sekret, 'CI.<meeting_id>.<okno_15s>')
+create or replace function public.self_check_in(p_meeting uuid, p_window bigint, p_code text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_m public.meetings;
+  v_c public.meeting_checkin;
+  v_now_w bigint := floor(extract(epoch from now()) / 15);
+  v_already boolean;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and role in ('member', 'board', 'chair')) then
+    return jsonb_build_object('ok', false, 'error', 'Obecność mogą potwierdzać tylko aktywni członkowie komisji');
+  end if;
+  select * into v_m from public.meetings where id = p_meeting;
+  if v_m.id is null then
+    return jsonb_build_object('ok', false, 'error', 'Nie ma takiego spotkania');
+  end if;
+  if v_m.event_id is not null and not exists (
+    select 1 from public.event_members where event_id = v_m.event_id and user_id = auth.uid() and status = 'accepted') then
+    return jsonb_build_object('ok', false, 'error', 'To spotkanie zespołu wydarzenia – nie należysz do tego zespołu');
+  end if;
+  if now() < v_m.starts_at - interval '2 hours' or now() > coalesce(v_m.ends_at, v_m.starts_at + interval '3 hours') + interval '2 hours' then
+    return jsonb_build_object('ok', false, 'error', 'Potwierdzanie obecności działa tylko w czasie spotkania');
+  end if;
+  select * into v_c from public.meeting_checkin where meeting_id = p_meeting;
+  if v_c.meeting_id is null or not v_c.open then
+    return jsonb_build_object('ok', false, 'error', 'Sprawdzanie obecności kodem z sali jest teraz wyłączone');
+  end if;
+  if p_window > v_now_w or p_window < v_now_w - 1 then
+    return jsonb_build_object('ok', false, 'error', 'Kod wygasł – zeskanuj ponownie kod wyświetlany na sali', 'expired', true);
+  end if;
+  if left(encode(hmac('CI.' || p_meeting::text || '.' || p_window::text, v_c.secret, 'sha256'), 'hex'), 10) <> coalesce(p_code, '') then
+    return jsonb_build_object('ok', false, 'error', 'Nieprawidłowy kod (mógł zostać przelosowany) – zeskanuj ponownie');
+  end if;
+
+  select present into v_already from public.attendance where meeting_id = p_meeting and user_id = auth.uid();
+  insert into public.attendance (meeting_id, user_id, present, method)
+  values (p_meeting, auth.uid(), true, 'self')
+  on conflict (meeting_id, user_id) do update set present = true, method = case when attendance.present then attendance.method else 'self' end;
+
+  return jsonb_build_object('ok', true, 'already', coalesce(v_already, false), 'title', v_m.title, 'starts_at', v_m.starts_at);
+end $$;
+
+revoke execute on function public.set_checkin_open(uuid, boolean) from public, anon;
+revoke execute on function public.rotate_checkin(uuid) from public, anon;
+revoke execute on function public.self_check_in(uuid, bigint, text) from public, anon;
+grant execute on function public.set_checkin_open(uuid, boolean) to authenticated;
+grant execute on function public.rotate_checkin(uuid) to authenticated;
+grant execute on function public.self_check_in(uuid, bigint, text) to authenticated;

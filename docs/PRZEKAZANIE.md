@@ -18,6 +18,12 @@
 - **Tablica**: posty (tekst + zdjęcie), polubienia, komentarze. **Story** znikają po 24 h (autor widzi, kto oglądał). Wygasłe story i ich zdjęcia sprząta skrypt Google.
 - Moderacja: zarząd może usuwać posty, komentarze i story. Autor posta może usuwać komentarze pod swoim postem.
 
+## Kod na salę (samodzielne zaznaczanie obecności)
+
+- Na stronie spotkania osoba sprawdzająca obecność klika **„Kod na salę”** – na ekranie (np. rzutniku) pojawia się kod QR zmieniający się co 15 s.
+- Członek skanuje go aparatem albo w aplikacji (Start → „Zeskanuj kod z sali”) i klika „Jestem obecny/a”.
+- Zabezpieczenia: kod ważny ok. 30 s (zdjęcie/zrzut ekranu szybko wygasa), działa tylko gdy ekran sali jest otwarty i tylko w czasie spotkania (±2 h), „Przelosuj kod” unieważnia wszystkie wcześniejsze kody. Nie da się w 100% wykluczyć, że ktoś na sali wyśle koledze zdjęcie w ciągu tych kilkunastu sekund – w razie wątpliwości przelosuj kod.
+
 ## Kulturkowe sprawy (zawiadomienia)
 
 - Każdy aktywny członek może wysłać zawiadomienie (kategoria + opis) **jawnie** albo **anonimowo**. Listę spraw widzi tylko zarząd, przewodniczący i administrator.

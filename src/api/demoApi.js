@@ -1,6 +1,6 @@
 // Tryb DEMO – działa bez backendu, dane trzymane w localStorage przeglądarki.
 // Służy do podglądu i testów. Po podłączeniu Supabase (plik .env) nie jest używany.
-import { currentWindow, hmacHex, parsePayload } from '../lib/qr';
+import { currentWindow, hmacHex, parsePayload, checkinWindow, makeCheckinCode } from '../lib/qr';
 
 const KEY = 'kulturka-demo-db-v1';
 const SESSION_KEY = 'kulturka-demo-session';
@@ -853,6 +853,45 @@ export function createDemoApi() {
         db.attendance.push({ meeting_id: meetingId, user_id: userId, present, method: 'manual', marked_by: me().id, marked_at: now() });
       markDirty(meetingId);
       save();
+    },
+    async getCheckin(meetingId) {
+      if (!hasMeetingPerm(me(), meetingId, 'scan')) return null;
+      return (db.checkins || {})[meetingId] || null;
+    },
+    async setCheckinOpen(meetingId, open) {
+      deny(hasMeetingPerm(me(), meetingId, 'scan'), 'Brak uprawnień do sprawdzania obecności na tym spotkaniu');
+      db.checkins = db.checkins || {};
+      const c = db.checkins[meetingId] || { meeting_id: meetingId, secret: randomSecret(), rotated_at: now() };
+      db.checkins[meetingId] = { ...c, open, opened_by: me().id, opened_at: open ? now() : c.opened_at };
+      save();
+    },
+    async rotateCheckin(meetingId) {
+      deny(hasMeetingPerm(me(), meetingId, 'scan'), 'Brak uprawnień do sprawdzania obecności na tym spotkaniu');
+      db.checkins = db.checkins || {};
+      db.checkins[meetingId] = { ...(db.checkins[meetingId] || { meeting_id: meetingId, open: false }), secret: randomSecret(), rotated_at: now() };
+      save();
+    },
+    async selfCheckIn(meetingId, w, code) {
+      await delay();
+      const u = me();
+      if (!isMember(u)) return { ok: false, error: 'Obecność mogą potwierdzać tylko aktywni członkowie komisji' };
+      const m = db.meetings.find((x) => x.id === meetingId);
+      if (!m) return { ok: false, error: 'Nie ma takiego spotkania' };
+      if (m.event_id && !evRole(u, m.event_id)) return { ok: false, error: 'To spotkanie zespołu wydarzenia – nie należysz do tego zespołu' };
+      const t = Date.now();
+      const end = m.ends_at ? new Date(m.ends_at).getTime() : new Date(m.starts_at).getTime() + 3 * 3600e3;
+      if (t < new Date(m.starts_at).getTime() - 2 * 3600e3 || t > end + 2 * 3600e3) return { ok: false, error: 'Potwierdzanie obecności działa tylko w czasie spotkania' };
+      const c = (db.checkins || {})[meetingId];
+      if (!c || !c.open) return { ok: false, error: 'Sprawdzanie obecności kodem z sali jest teraz wyłączone' };
+      const nw = checkinWindow();
+      if (w > nw || w < nw - 1) return { ok: false, error: 'Kod wygasł – zeskanuj ponownie kod wyświetlany na sali', expired: true };
+      if ((await makeCheckinCode(c.secret, meetingId, w)) !== code) return { ok: false, error: 'Nieprawidłowy kod (mógł zostać przelosowany) – zeskanuj ponownie' };
+      const prev = db.attendance.find((a) => a.meeting_id === meetingId && a.user_id === u.id);
+      db.attendance = db.attendance.filter((a) => a !== prev);
+      db.attendance.push({ meeting_id: meetingId, user_id: u.id, present: true, method: prev?.present ? prev.method : 'self', marked_by: u.id, marked_at: now() });
+      markDirty(meetingId);
+      save();
+      return { ok: true, already: !!prev?.present, title: m.title, starts_at: m.starts_at };
     },
     async scanAttendance(meetingId, payload, scannedAt) {
       await delay(80);

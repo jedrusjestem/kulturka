@@ -20,6 +20,7 @@ import EventDetail from './pages/EventDetail';
 import Cases from './pages/Cases';
 import PrivateInfoOnboarding, { privateComplete } from './pages/PrivateInfo';
 import Community from './pages/Community';
+import SelfCheckIn from './pages/SelfCheckIn';
 
 function Gate() {
   const { loading, session, profile, perms, recovery, privateInfo } = useAuth();
@@ -65,6 +66,7 @@ function Gate() {
         <Route path="wydarzenia/:id" element={<EventDetail />} />
         <Route path="sprawy" element={<Cases />} />
         <Route path="spolecznosc" element={<Community />} />
+        <Route path="obecnosc/:mid/:w/:code" element={<SelfCheckIn />} />
         <Route path="u/:id" element={<Profile />} />
         <Route path="ja/edytuj" element={<EditProfile />} />
         <Route path="moj-qr" element={<MyQr />} />

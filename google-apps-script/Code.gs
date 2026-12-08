@@ -207,7 +207,7 @@ function writeAttendanceSheet(m, folder, people, att) {
       safe(p.full_name),
       safe(p.email),
       a ? (a.present ? '✓ obecny' : '✗ nieobecny') : '—',
-      a ? (a.method === 'qr' ? 'kod QR' : 'ręcznie') : '',
+      a ? (a.method === 'qr' ? 'kod QR' : a.method === 'self' ? 'kod z sali' : 'ręcznie') : '',
       a ? Utilities.formatDate(new Date(a.marked_at), TZ, 'HH:mm') : '',
     ];
   });
