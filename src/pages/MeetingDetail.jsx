@@ -12,7 +12,9 @@ import { fmtDate, fmtTime, fmtWeekday, normalize, relTime } from '../lib/format'
 import { downloadCsv } from '../lib/csv';
 import { isMemberRole, meetingPerms } from '../lib/perms';
 import { CheckInDisplay, ScanRoomCode } from '../components/CheckIn';
-import { QrCode } from 'lucide-react';
+import { QrCode, Globe2 } from 'lucide-react';
+import MemberBadges from '../components/MemberBadges';
+import { bySurname } from '../lib/roster';
 
 export async function requestSync() {
   try {
@@ -40,6 +42,8 @@ export default function MeetingDetail() {
   const [eventInfo, setEventInfo] = useState(null);
   const [roomCode, setRoomCode] = useState(false);
   const [scanRoom, setScanRoom] = useState(false);
+  const [roster, setRoster] = useState([]);
+  const [guests, setGuests] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +56,12 @@ export default function MeetingDetail() {
       setM(meeting);
       setAtt(a);
       setAccess(acc);
+      const [ro, g] = await Promise.all([
+        api.listRoster().catch(() => []),
+        meeting?.is_general && !meeting.event_id ? api.listGuestAttendance(id).catch(() => []) : [],
+      ]);
+      setRoster(ro);
+      setGuests(g);
       if (meeting?.event_id) {
         // spotkanie wydarzenia: lista obecności = zespół wydarzenia
         const [team, ev, roles] = await Promise.all([
@@ -77,8 +87,18 @@ export default function MeetingDetail() {
   }, [load]);
 
   const attMap = useMemo(() => Object.fromEntries(att.map((a) => [a.user_id, a])), [att]);
-  const filtered = people.filter((p) => !q || normalize(p.full_name).includes(normalize(q)));
-  const presentCount = people.filter((p) => attMap[p.id]?.present).length;
+  const rosterByProfile = useMemo(() => Object.fromEntries(roster.filter((r) => r.profile_id).map((r) => [r.profile_id, r])), [roster]);
+  const general = !!m?.is_general && !m?.event_id;
+  // spotkanie ogólne: na liście także osoby z listy członków bez konta
+  const guestRows = general ? roster.filter((r) => !r.profile_id) : [];
+  const guestSet = useMemo(() => new Set(guests.map((g) => g.roster_id)), [guests]);
+  const rows = [
+    ...people.map((p) => ({ kind: 'p', id: p.id, full_name: p.full_name, p })),
+    ...guestRows.map((r) => ({ kind: 'r', id: r.id, full_name: r.full_name, r })),
+  ].sort((a, b) => (general ? bySurname(a.full_name, b.full_name) : 0));
+  const filtered = rows.filter((x) => !q || normalize(x.full_name).includes(normalize(q)));
+  const total = people.length + guestRows.length;
+  const presentCount = people.filter((p) => attMap[p.id]?.present).length + guestRows.filter((r) => guestSet.has(r.id)).length;
 
   if (m === undefined) return <Spinner center />;
   if (!m)
@@ -89,6 +109,17 @@ export default function MeetingDetail() {
         </Empty>
       </div>
     );
+
+  const markGuest = async (rosterId, present) => {
+    const prev = guests;
+    setGuests((list) => (present ? [...list.filter((g) => g.roster_id !== rosterId), { meeting_id: id, roster_id: rosterId }] : list.filter((g) => g.roster_id !== rosterId)));
+    try {
+      await api.setGuestAttendance(id, rosterId, present);
+    } catch (e) {
+      setGuests(prev);
+      toast.error(e);
+    }
+  };
 
   const mark = async (userId, present) => {
     const prev = att;
@@ -108,7 +139,11 @@ export default function MeetingDetail() {
     const rows = [['Imię i nazwisko', 'Obecność', 'Sposób', 'Godzina']];
     people.forEach((p) => {
       const a = attMap[p.id];
-      rows.push([p.full_name, a ? (a.present ? 'obecny' : 'nieobecny') : '—', a?.method === 'qr' ? 'QR' : a ? 'ręcznie' : '', a ? fmtTime(a.marked_at) : '']);
+      rows.push([p.full_name, a ? (a.present ? 'obecny' : 'nieobecny') : '—', a?.method === 'qr' ? 'QR' : a?.method === 'self' ? 'kod z sali' : a ? 'ręcznie' : '', a ? fmtTime(a.marked_at) : '']);
+    });
+    guestRows.forEach((r) => {
+      const g = guests.find((x) => x.roster_id === r.id);
+      rows.push([r.full_name + ' (bez konta)', g ? 'obecny' : '—', g ? 'z listy, bez logowania' : '', g?.marked_at ? fmtTime(g.marked_at) : '']);
     });
     downloadCsv(`obecnosc-${fmtDate(m.starts_at).replace(/\s/g, '-')}.csv`, rows);
   };
@@ -198,6 +233,11 @@ export default function MeetingDetail() {
             </div>
           )}
         </div>
+        {general && (
+          <div className="general-tag">
+            <Globe2 size={15} /> Spotkanie ogólne – obecność także bez logowania (kod z sali → wybór z listy członków)
+          </div>
+        )}
         {mp.edit && startsLater && (
           <div className="start-now">
             <div style={{ flex: '1 1 200px' }}>
@@ -276,10 +316,10 @@ export default function MeetingDetail() {
             <div>
               <h2>Obecność</h2>
               <div className="small muted">
-                {presentCount} z {people.length} obecnych
+                {presentCount} z {total} obecnych
               </div>
             </div>
-            <div className="row">
+            <div className="row row-wrap">
               <button className="btn btn-ghost btn-sm" onClick={exportCsv}>
                 <Download size={15} /> CSV
               </button>
@@ -293,7 +333,7 @@ export default function MeetingDetail() {
           </div>
           <div style={{ padding: '12px 16px 4px' }}>
             <div className="qr-progress" style={{ marginTop: 0, marginBottom: 12 }}>
-              <div style={{ width: `${people.length ? (presentCount / people.length) * 100 : 0}%` }} />
+              <div style={{ width: `${total ? (presentCount / total) * 100 : 0}%` }} />
             </div>
             <div className="input-icon">
               <Search size={17} />
@@ -301,16 +341,42 @@ export default function MeetingDetail() {
             </div>
           </div>
           <div>
-            {filtered.map((p) => {
+            {filtered.map((row) => {
+              if (row.kind === 'r') {
+                const r = row.r;
+                const here = guestSet.has(r.id);
+                return (
+                  <div key={'r' + r.id} className="att-row">
+                    <Avatar profile={{ full_name: r.full_name, avatar_url: '' }} size={36} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <b className="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {r.full_name}
+                        <MemberBadges name={r.full_name} stary={r.badge_stary} e={r.badge_e} />
+                      </b>
+                      <span className="tiny muted" style={{ display: 'block' }}>
+                        {here ? 'obecny · z listy, bez logowania' : 'bez konta · nie sprawdzono'}
+                      </span>
+                    </div>
+                    <div className="att-toggle">
+                      <button className={here ? 'on-present' : ''} onClick={() => markGuest(r.id, !here)} aria-label="Obecny" title="Obecny">
+                        <Check size={18} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+              const p = row.p;
               const a = attMap[p.id];
+              const ro = rosterByProfile[p.id];
               return (
                 <div key={p.id} className="att-row">
                   <Avatar profile={p} size={36} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <b className="truncate small" style={{ display: 'block' }}>
+                    <b className="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       {p.full_name}
+                      {ro && <MemberBadges name={p.full_name} stary={ro.badge_stary} e={ro.badge_e} />}
                     </b>
-                    <span className="tiny muted">
+                    <span className="tiny muted" style={{ display: 'block' }}>
                       {a ? (a.present ? `obecny · ${a.method === 'qr' ? 'QR' : a.method === 'self' ? 'kod z sali' : 'ręcznie'}` : 'nieobecny') : 'nie sprawdzono'}
                     </span>
                   </div>
@@ -335,7 +401,7 @@ export default function MeetingDetail() {
       {roomCode && (
         <CheckInDisplay
           meeting={m}
-          total={people.length}
+          total={total}
           onClose={() => {
             setRoomCode(false);
             load();

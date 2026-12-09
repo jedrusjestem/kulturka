@@ -23,18 +23,25 @@ function Brand() {
 export default function Layout() {
   const { profile, perms, counts } = useAuth();
   const loc = useLocation();
+  const [communityOn, setCommunityOn] = useState(true);
   const adminCount = counts.pendingMembers + counts.pendingAnnouncements;
 
   const main = [
     { to: '/', icon: Home, label: 'Start', end: true },
     { to: '/wazne', icon: Megaphone, label: 'Ważne', count: counts.unreadImportant },
-    { to: '/spolecznosc', icon: Sparkles, label: 'Społeczność', short: 'Tablica' },
+    ...(communityOn ? [{ to: '/spolecznosc', icon: Sparkles, label: 'Społeczność', short: 'Tablica' }] : []),
     { to: '/wydarzenia', icon: PartyPopper, label: 'Wydarzenia' },
     { to: '/spotkania', icon: CalendarDays, label: 'Spotkania' },
     { to: '/czlonkowie', icon: Users, label: 'Członkowie' },
   ];
   const [feedback, setFeedback] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => setCommunityOn(s.community_enabled !== false))
+      .catch(() => {});
+  }, [loc.pathname]);
   // zamknij menu po przejściu na inną stronę
   useEffect(() => setDrawer(false), [loc.pathname]);
   useEffect(() => {

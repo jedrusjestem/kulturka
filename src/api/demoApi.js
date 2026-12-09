@@ -1,6 +1,7 @@
 // Tryb DEMO – działa bez backendu, dane trzymane w localStorage przeglądarki.
 // Służy do podglądu i testów. Po podłączeniu Supabase (plik .env) nie jest używany.
 import { currentWindow, hmacHex, parsePayload, checkinWindow, makeCheckinCode } from '../lib/qr';
+import { nameKey } from '../lib/roster';
 
 const KEY = 'kulturka-demo-db-v1';
 const SESSION_KEY = 'kulturka-demo-session';
@@ -348,6 +349,44 @@ function seedSocial(db) {
   return db;
 }
 
+// lista członków (przykładowe osoby, część bez konta) + spotkania ogólne
+function seedRoster(d) {
+  const names = [
+    ['Kornelia Zawada', true, false], ['Bartek Lis', true, false], ['Ola Wrona', false, true], ['Szymon Kruk', false, true],
+    ['Natalia Sowa', false, false], ['Paweł Jeż', false, false], ['Marta Sikora', true, false], ['Igor Mazur', false, false],
+  ];
+  d.roster = names.map(([full_name, badge_stary, badge_e]) => ({ id: uuid(), full_name, badge_stary, badge_e, profile_id: null, created_at: now() }));
+  const zofia = d.users.find((u) => u.full_name === 'Zofia Wiśniewska');
+  if (zofia) d.roster.push({ id: uuid(), full_name: zofia.full_name, badge_stary: false, badge_e: true, profile_id: zofia.id, created_at: now() });
+  d.guestAttendance = [];
+  d.meetings.forEach((m) => {
+    if (m.title === 'Spotkanie komisji') m.is_general = true;
+  });
+  d.settings.community_enabled = true;
+  return d;
+}
+function attachRoster(r, userId) {
+  r.profile_id = userId;
+  (db.guestAttendance || [])
+    .filter((g) => g.roster_id === r.id)
+    .forEach((g) => {
+      db.attendance = db.attendance.filter((a) => !(a.meeting_id === g.meeting_id && a.user_id === userId));
+      db.attendance.push({ meeting_id: g.meeting_id, user_id: userId, present: true, method: 'self', marked_by: null, marked_at: g.marked_at });
+    });
+  db.guestAttendance = (db.guestAttendance || []).filter((g) => g.roster_id !== r.id);
+}
+function guestCheck(meetingId) {
+  const m = db.meetings.find((x) => x.id === meetingId);
+  if (!m) return 'Nie ma takiego spotkania';
+  if (!m.is_general || m.event_id) return 'To spotkanie wymaga zalogowania – zaloguj się, aby potwierdzić obecność';
+  const t = Date.now();
+  const end = m.ends_at ? new Date(m.ends_at).getTime() : new Date(m.starts_at).getTime() + 3 * 3600e3;
+  if (t < new Date(m.starts_at).getTime() - 2 * 3600e3 || t > end + 2 * 3600e3) return 'Potwierdzanie obecności działa tylko w czasie spotkania';
+  const c = (db.checkins || {})[meetingId];
+  if (!c || !c.open) return 'Sprawdzanie obecności kodem z sali jest teraz wyłączone';
+  return null;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -356,12 +395,13 @@ function load() {
       if (!d.events) seedEvents(d);
       if (!d.cases) d.cases = [];
       if (!d.posts) seedSocial(d);
+      if (!d.roster) seedRoster(d);
       return d;
     }
   } catch {
     /* ignore */
   }
-  const db = seedSocial(seedEvents(seed()));
+  const db = seedRoster(seedSocial(seedEvents(seed())));
   localStorage.setItem(KEY, JSON.stringify(db));
   return db;
 }
@@ -544,6 +584,15 @@ export function createDemoApi() {
         updated_at: now(),
       };
       db.users.push(u);
+      // nazwisko z listy członków → od razu członek i przypisanie do listy
+      if (u.role === 'pending') {
+        const cand = (db.roster || []).filter((r) => !r.profile_id && nameKey(r.full_name) === nameKey(u.full_name));
+        if (cand.length === 1) {
+          u.role = 'member';
+          u.approved_at = now();
+          attachRoster(cand[0], u.id);
+        }
+      }
       db.secrets[u.id] = randomSecret();
       save();
       localStorage.setItem(SESSION_KEY, u.id);
@@ -893,6 +942,121 @@ export function createDemoApi() {
       save();
       return { ok: true, already: !!prev?.present, title: m.title, starts_at: m.starts_at };
     },
+    // ---------- obecność bez logowania (spotkania ogólne) ----------
+    async guestRoster(meetingId, w, code) {
+      await delay();
+      const err = guestCheck(meetingId);
+      if (err) return { ok: false, error: err };
+      const c = db.checkins[meetingId];
+      const nw = checkinWindow();
+      if (w > nw || w < nw - 1) return { ok: false, expired: true, error: 'Kod wygasł – zeskanuj ponownie kod wyświetlany na sali' };
+      if ((await makeCheckinCode(c.secret, meetingId, w)) !== code) return { ok: false, error: 'Nieprawidłowy kod (mógł zostać przelosowany) – zeskanuj ponownie' };
+      const present = (uid) => db.attendance.some((a) => a.meeting_id === meetingId && a.user_id === uid && a.present);
+      const people = [];
+      (db.roster || []).forEach((r) => {
+        const u = r.profile_id && db.users.find((x) => x.id === r.profile_id);
+        if (r.profile_id && !isMember(u)) return;
+        people.push({
+          kind: 'r', id: r.id, name: u?.full_name || r.full_name, stary: r.badge_stary, e: r.badge_e,
+          present: u ? present(u.id) : db.guestAttendance.some((g) => g.meeting_id === meetingId && g.roster_id === r.id),
+        });
+      });
+      db.users
+        .filter((u) => isMember(u) && !(db.roster || []).some((r) => r.profile_id === u.id))
+        .forEach((u) => people.push({ kind: 'p', id: u.id, name: u.full_name, stary: false, e: false, present: present(u.id) }));
+      const m = db.meetings.find((x) => x.id === meetingId);
+      return { ok: true, title: m.title, window: w, ticket: (await hmacHex(c.secret, `GT.${meetingId}.${w}`)).slice(0, 16), people };
+    },
+    async guestCheckIn(meetingId, w, ticket, kind, personId) {
+      await delay();
+      const err = guestCheck(meetingId);
+      if (err) return { ok: false, error: err };
+      const c = db.checkins[meetingId];
+      const nw = checkinWindow();
+      if (w > nw || w < nw - 20 || (await hmacHex(c.secret, `GT.${meetingId}.${w}`)).slice(0, 16) !== ticket)
+        return { ok: false, expired: true, error: 'Minęło za dużo czasu – zeskanuj ponownie kod wyświetlany na sali' };
+      let uid = null;
+      let name = null;
+      if (kind === 'r') {
+        const r = (db.roster || []).find((x) => x.id === personId);
+        if (!r) return { ok: false, error: 'Nie ma takiej osoby na liście' };
+        const u = r.profile_id && db.users.find((x) => x.id === r.profile_id);
+        name = u?.full_name || r.full_name;
+        if (!u) {
+          const already = db.guestAttendance.some((g) => g.meeting_id === meetingId && g.roster_id === r.id);
+          if (!already) db.guestAttendance.push({ meeting_id: meetingId, roster_id: r.id, marked_at: now() });
+          markDirty(meetingId);
+          save();
+          return { ok: true, already, name };
+        }
+        uid = u.id;
+      } else {
+        const u = db.users.find((x) => x.id === personId && isMember(x));
+        if (!u) return { ok: false, error: 'Nie ma takiej osoby na liście' };
+        uid = u.id;
+        name = u.full_name;
+      }
+      const prev = db.attendance.find((a) => a.meeting_id === meetingId && a.user_id === uid);
+      db.attendance = db.attendance.filter((a) => a !== prev);
+      db.attendance.push({ meeting_id: meetingId, user_id: uid, present: true, method: prev?.present ? prev.method : 'self', marked_by: null, marked_at: now() });
+      markDirty(meetingId);
+      save();
+      return { ok: true, already: !!prev?.present, name };
+    },
+    async listGuestAttendance(meetingId) {
+      deny(hasMeetingPerm(me(), meetingId, 'scan'));
+      return (db.guestAttendance || []).filter((g) => g.meeting_id === meetingId);
+    },
+    async setGuestAttendance(meetingId, rosterId, present) {
+      deny(hasMeetingPerm(me(), meetingId, 'scan'), 'Brak uprawnień do sprawdzania obecności na tym spotkaniu');
+      db.guestAttendance = (db.guestAttendance || []).filter((g) => !(g.meeting_id === meetingId && g.roster_id === rosterId));
+      if (present) db.guestAttendance.push({ meeting_id: meetingId, roster_id: rosterId, marked_at: now() });
+      markDirty(meetingId);
+      save();
+    },
+
+    // ---------- lista członków komisji ----------
+    async listRoster() {
+      deny(isActive(me()));
+      return [...(db.roster || [])].sort((a, b) => a.full_name.localeCompare(b.full_name, 'pl'));
+    },
+    async saveRosterEntry({ id, ...rest }) {
+      deny(isBoard(me()));
+      if (id) Object.assign(db.roster.find((r) => r.id === id) || {}, rest);
+      else db.roster.push({ id: uuid(), badge_stary: false, badge_e: false, profile_id: null, created_at: now(), ...rest });
+      save();
+    },
+    async addRosterNames(rows) {
+      deny(isBoard(me()));
+      rows.forEach((r) => db.roster.push({ id: uuid(), badge_stary: false, badge_e: false, profile_id: null, created_at: now(), ...r }));
+      save();
+    },
+    async deleteRosterEntry(id) {
+      deny(isBoard(me()));
+      db.roster = db.roster.filter((r) => r.id !== id);
+      db.guestAttendance = (db.guestAttendance || []).filter((g) => g.roster_id !== id);
+      save();
+    },
+    async linkRoster(rosterId, profileId) {
+      deny(isBoard(me()), 'Tylko zarząd może przypisywać konta do listy członków');
+      const r = db.roster.find((x) => x.id === rosterId);
+      if (!profileId) {
+        r.profile_id = null;
+        save();
+        return;
+      }
+      if (db.roster.some((x) => x.profile_id === profileId && x.id !== rosterId)) throw new Error('To konto jest już przypisane do innej osoby z listy');
+      const u = db.users.find((x) => x.id === profileId);
+      if (!u) throw new Error('Nie ma takiego konta');
+      attachRoster(r, u.id);
+      if (u.role === 'pending') {
+        u.role = 'member';
+        u.approved_at = now();
+        u.approved_by = me().id;
+      }
+      save();
+    },
+
     async scanAttendance(meetingId, payload, scannedAt) {
       await delay(80);
       deny(hasMeetingPerm(me(), meetingId, 'scan'), 'Brak uprawnień do sprawdzania obecności na tym spotkaniu');

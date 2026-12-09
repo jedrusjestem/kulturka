@@ -70,6 +70,13 @@ Zainstalowana aplikacja otwiera się na pełnym ekranie, bez paska przeglądarki
 
 ---
 
+## Lista członków i obecność bez logowania
+
+- `supabase/czesc-7.sql` – uruchom raz w Supabase → SQL Editor (lista członków, spotkania ogólne, auto-przypisywanie kont, wyłącznik Społeczności).
+- Lista nazwisk ładuje się plikiem `supabase/*.local.sql` (trzymanym tylko lokalnie – nie trafia do publicznego repo) albo w aplikacji: Panel zarządu → Lista członków → Dodaj osoby.
+- Spotkanie z zaznaczonym „Spotkanie ogólne” pozwala po zeskanowaniu kodu z sali wybrać siebie z listy bez logowania.
+- Rejestracja na imię i nazwisko z listy = od razu członek (bez akceptacji) i przeniesienie wcześniejszych obecności. Inną formę imienia (Kuba/Jakub) przypisuje zarząd ręcznie.
+
 ## Rozwój lokalny
 
 ```bash

@@ -262,6 +262,47 @@ export function createSupabaseApi(url, anonKey) {
     async selfCheckIn(meetingId, w, code) {
       return check(await sb.rpc('self_check_in', { p_meeting: meetingId, p_window: w, p_code: code }));
     },
+    // ---------- obecność bez logowania (spotkania ogólne) ----------
+    async guestRoster(meetingId, w, code) {
+      return check(await sb.rpc('guest_roster', { p_meeting: meetingId, p_window: w, p_code: code }));
+    },
+    async guestCheckIn(meetingId, w, ticket, kind, personId) {
+      return check(await sb.rpc('guest_check_in', { p_meeting: meetingId, p_window: w, p_ticket: ticket, p_kind: kind, p_id: personId }));
+    },
+    async listGuestAttendance(meetingId) {
+      return check(await sb.from('guest_attendance').select('*').eq('meeting_id', meetingId));
+    },
+    async setGuestAttendance(meetingId, rosterId, present) {
+      if (present) {
+        check(
+          await sb
+            .from('guest_attendance')
+            .upsert({ meeting_id: meetingId, roster_id: rosterId }, { onConflict: 'meeting_id,roster_id', ignoreDuplicates: true })
+        );
+      } else {
+        check(await sb.from('guest_attendance').delete().eq('meeting_id', meetingId).eq('roster_id', rosterId));
+      }
+    },
+
+    // ---------- lista członków komisji ----------
+    async listRoster() {
+      return check(await sb.from('member_roster').select('*').order('full_name'));
+    },
+    async saveRosterEntry({ id, ...rest }) {
+      if (id) check(await sb.from('member_roster').update(rest).eq('id', id));
+      else check(await sb.from('member_roster').insert({ ...rest, created_by: await uid() }));
+    },
+    async addRosterNames(rows) {
+      const me = await uid();
+      check(await sb.from('member_roster').insert(rows.map((r) => ({ ...r, created_by: me }))));
+    },
+    async deleteRosterEntry(id) {
+      check(await sb.from('member_roster').delete().eq('id', id));
+    },
+    async linkRoster(rosterId, profileId) {
+      check(await sb.rpc('roster_link', { p_roster: rosterId, p_profile: profileId }));
+    },
+
     async scanAttendance(meetingId, payload, scannedAt) {
       return check(
         await sb.rpc('scan_attendance', { p_meeting: meetingId, p_payload: payload, p_scanned_at: scannedAt })

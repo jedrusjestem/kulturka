@@ -10,6 +10,8 @@ import { ROLE_LABELS, ROLE_ORDER, activeAssignments, isActiveRole, isMemberRole 
 import { fmtDate, fmtDateTime, normalize, relTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import { requestSync } from './MeetingDetail';
+import RosterAdmin from '../components/RosterAdmin';
+import { ListChecks, Sparkles } from 'lucide-react';
 
 const COLORS = ['#45B0E5', '#2394D0', '#8B5CF6', '#EC4899', '#F59E0B', '#10B981', '#EF4444', '#64748B'];
 
@@ -34,6 +36,7 @@ export default function Admin() {
   const tabs = [
     ['pending', UserCheck, 'Zgłoszenia', counts.pendingMembers],
     ['members', Users, 'Członkowie i role'],
+    ['roster', ListChecks, 'Lista członków'],
     ['roles', Tags, 'Role tymczasowe'],
     ['settings', Settings, 'Google i ustawienia'],
     ['export', Download, 'Eksport'],
@@ -62,6 +65,8 @@ export default function Admin() {
         <PendingTab people={people} reload={load} />
       ) : tab === 'members' ? (
         <MembersTab people={people} roles={roles} reload={load} perms={perms} />
+      ) : tab === 'roster' ? (
+        <RosterAdmin people={people} reload={load} />
       ) : tab === 'roles' ? (
         <RolesTab roles={roles} people={people} reload={load} />
       ) : tab === 'settings' ? (
@@ -498,6 +503,7 @@ function SettingsTab({ canEdit }) {
         share_agendas: !!s.share_agendas,
         meeting_reminders: !!s.meeting_reminders,
         backups_enabled: s.backups_enabled !== false,
+        community_enabled: s.community_enabled !== false,
         app_url: window.location.origin + window.location.pathname,
       });
       toast.success('Zapisano ustawienia');
@@ -586,6 +592,20 @@ function SettingsTab({ canEdit }) {
           <input type="checkbox" checked={s.backups_enabled !== false} disabled={!canEdit}
             onChange={(e) => setS((x) => ({ ...x, backups_enabled: e.target.checked }))} />
           <span>Cotygodniowa automatyczna kopia zapasowa bazy (plik JSON w podfolderze „Kopie zapasowe” na Dysku komisji)</span>
+        </label>
+      </div>
+
+      <div className="card card-pad stack">
+        <h3 className="row" style={{ gap: 8 }}>
+          <Sparkles size={18} /> Społeczność
+        </h3>
+        <label className="check">
+          <input type="checkbox" checked={s.community_enabled !== false} disabled={!canEdit}
+            onChange={(e) => setS((x) => ({ ...x, community_enabled: e.target.checked }))} />
+          <span>
+            Włącz zakładkę „Społeczność” (posty, komentarze, story). Po wyłączeniu znika z menu u wszystkich, a treści zostają w bazie – można ją
+            włączyć ponownie w dowolnym momencie.
+          </span>
         </label>
       </div>
 

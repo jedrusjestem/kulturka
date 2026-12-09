@@ -21,6 +21,8 @@ import Cases from './pages/Cases';
 import PrivateInfoOnboarding, { privateComplete } from './pages/PrivateInfo';
 import Community from './pages/Community';
 import SelfCheckIn from './pages/SelfCheckIn';
+import GuestCheckIn from './pages/GuestCheckIn';
+import Privacy from './pages/Privacy';
 
 function Gate() {
   const { loading, session, profile, perms, recovery, privateInfo } = useAuth();
@@ -33,6 +35,8 @@ function Gate() {
       <Routes>
         <Route path="/rejestracja" element={<Register />} />
         <Route path="/reset" element={<ForgotPassword />} />
+        <Route path="/obecnosc/:mid/:w/:code" element={<GuestCheckIn />} />
+        <Route path="/prywatnosc" element={<Privacy />} />
         <Route path="*" element={<Login />} />
       </Routes>
     );
@@ -67,6 +71,7 @@ function Gate() {
         <Route path="sprawy" element={<Cases />} />
         <Route path="spolecznosc" element={<Community />} />
         <Route path="obecnosc/:mid/:w/:code" element={<SelfCheckIn />} />
+        <Route path="prywatnosc" element={<Privacy />} />
         <Route path="u/:id" element={<Profile />} />
         <Route path="ja/edytuj" element={<EditProfile />} />
         <Route path="moj-qr" element={<MyQr />} />

@@ -66,6 +66,22 @@ export function Feed({ authorId, composer = true }) {
 }
 
 export default function Community() {
+  const [enabled, setEnabled] = useState(undefined);
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => setEnabled(s.community_enabled !== false))
+      .catch(() => setEnabled(true));
+  }, []);
+  if (enabled === undefined) return <Spinner center />;
+  if (!enabled)
+    return (
+      <div className="card" style={{ maxWidth: 640, margin: '0 auto' }}>
+        <Empty icon={Sparkles} title="Społeczność jest wyłączona">
+          Zarząd tymczasowo wyłączył tablicę i story. Wrócą, gdy zostaną włączone w panelu zarządu.
+        </Empty>
+      </div>
+    );
   return (
     <div style={{ maxWidth: 640, margin: '0 auto' }}>
       <div className="page-head" style={{ marginBottom: 14 }}>

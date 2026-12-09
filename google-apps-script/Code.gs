@@ -103,7 +103,16 @@ function sync() {
         } else {
           anyAttendanceChange = true;
         }
-        patch.sheet_url = writeAttendanceSheet(m, folder, list, att);
+        // spotkanie ogólne: także osoby z listy członków bez konta (obecność bez logowania)
+        let guests = null;
+        if (m.is_general && !m.event_id) {
+          const free = sb('GET', 'member_roster?select=id,full_name&profile_id=is.null&order=full_name') || [];
+          const marks = sb('GET', 'guest_attendance?select=roster_id,marked_at&meeting_id=eq.' + m.id) || [];
+          const byRoster = {};
+          marks.forEach((g) => (byRoster[g.roster_id] = g));
+          guests = free.map((r) => ({ full_name: r.full_name, mark: byRoster[r.id] || null }));
+        }
+        patch.sheet_url = writeAttendanceSheet(m, folder, list, att, guests);
       }
       patch.dirty = false;
       patch.synced_at = new Date().toISOString();
@@ -111,8 +120,35 @@ function sync() {
     });
 
     if (anyAttendanceChange) writeSummary(folder, people);
+  } catch (err) {
+    console.error('Synchronizacja: ' + err);
+    alertFailure('synchronizacja z Google (agendy, listy obecności)', err);
+    throw err;
   } finally {
     lock.releaseLock();
+  }
+}
+
+// Alert e-mail do właściciela skryptu, gdy coś przestaje działać (najwyżej raz na 6 h)
+function alertFailure(what, err) {
+  const NL = String.fromCharCode(10);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const last = Number(props.getProperty('LAST_FAILURE_ALERT') || 0);
+    if (Date.now() - last < 6 * 3600e3) return;
+    props.setProperty('LAST_FAILURE_ALERT', String(Date.now()));
+    const to = Session.getEffectiveUser().getEmail();
+    if (!to) return;
+    MailApp.sendEmail({
+      to: to,
+      subject: 'Kulturka: błąd – ' + what,
+      body:
+        'Skrypt Kulturki napotkał błąd: ' + what + '.' + NL + NL + String(err && err.stack ? err.stack : err) +
+        NL + NL + 'Sprawdź Apps Script → Wykonania. Kolejny alert najwcześniej za 6 godzin.',
+      name: 'Kulturka – KKiP SS PWr',
+    });
+  } catch (e) {
+    console.error('Nie udało się wysłać alertu: ' + e);
   }
 }
 
@@ -170,7 +206,7 @@ function createAgenda(m, folder, templateId) {
 // ---------------------------------------------------------------------------
 //  Lista obecności (Google Sheets) – jeden plik na spotkanie
 // ---------------------------------------------------------------------------
-function writeAttendanceSheet(m, folder, people, att) {
+function writeAttendanceSheet(m, folder, people, att, guests) {
   const start = new Date(m.starts_at);
   const name = 'Obecność – ' + Utilities.formatDate(start, TZ, 'yyyy-MM-dd') + ' – ' + m.title;
   let ss;
@@ -211,11 +247,22 @@ function writeAttendanceSheet(m, folder, people, att) {
       a ? Utilities.formatDate(new Date(a.marked_at), TZ, 'HH:mm') : '',
     ];
   });
-  const present = list.filter((p) => attMap[p.id] && attMap[p.id].present).length;
+  let present = list.filter((p) => attMap[p.id] && attMap[p.id].present).length;
+  (guests || []).forEach((g) => {
+    rows.push([
+      rows.length + 1,
+      safe(g.full_name) + ' (bez konta)',
+      '',
+      g.mark ? '✓ obecny' : '—',
+      g.mark ? 'z listy, bez logowania' : '',
+      g.mark ? Utilities.formatDate(new Date(g.mark.marked_at), TZ, 'HH:mm') : '',
+    ]);
+    if (g.mark) present++;
+  });
 
   sh.getRange(1, 1).setValue(m.title).setFontSize(16).setFontWeight('bold');
   sh.getRange(2, 1).setValue(
-    Utilities.formatDate(start, TZ, 'dd.MM.yyyy, HH:mm') + (m.location ? '  ·  ' + m.location : '') + '  ·  obecnych: ' + present + '/' + list.length
+    Utilities.formatDate(start, TZ, 'dd.MM.yyyy, HH:mm') + (m.location ? '  ·  ' + m.location : '') + '  ·  obecnych: ' + present + '/' + rows.length
   );
   sh.getRange(3, 1).setValue('Arkusz generowany automatycznie przez aplikację Kulturka – zmiany wprowadzaj w aplikacji.').setFontColor('#6b7f90').setFontStyle('italic');
 
@@ -272,6 +319,23 @@ function writeSummary(folder, people) {
     });
     return [safe(p.full_name)].concat(cells, [n, meetings.length ? n / meetings.length : 0]);
   });
+  // osoby z listy członków bez konta (obecność „bez logowania” na spotkaniach ogólnych)
+  const free = sb('GET', 'member_roster?select=id,full_name&profile_id=is.null&order=full_name') || [];
+  if (free.length) {
+    const gmap = {};
+    (sb('GET', 'guest_attendance?select=meeting_id,roster_id') || []).forEach((g) => (gmap[g.meeting_id + '|' + g.roster_id] = true));
+    free.forEach((r) => {
+      let n = 0;
+      const cells = meetings.map((m) => {
+        if (gmap[m.id + '|' + r.id]) {
+          n++;
+          return 1;
+        }
+        return '';
+      });
+      rows.push([safe(r.full_name) + ' (bez konta)'].concat(cells, [n, meetings.length ? n / meetings.length : 0]));
+    });
+  }
 
   const sh = ss.getSheets()[0];
   sh.setName('Frekwencja');
@@ -408,6 +472,7 @@ function backup() {
     'app_settings', 'profiles', 'custom_roles', 'custom_role_assignments', 'announcements', 'meetings', 'attendance',
     'meeting_role_access', 'events', 'event_members', 'event_announcements', 'availability_polls', 'availability_responses',
     'audit_log', 'feedback', 'profile_private', 'event_roles', 'event_role_assignments', 'posts', 'post_likes', 'post_comments',
+    'member_roster', 'guest_attendance',
   ];
   const data = { created_at: new Date().toISOString(), note: 'Kopia Kulturki (bez haseł i sekretów QR)', tables: {} };
   tables.forEach((t) => {

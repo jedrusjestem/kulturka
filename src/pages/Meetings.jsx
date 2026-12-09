@@ -233,6 +233,7 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
     description: initial.description || '',
     agenda_url: initial.agenda_url || '',
     auto_agenda: initial.auto_agenda ?? true,
+    is_general: initial.is_general ?? false,
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
@@ -254,6 +255,7 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
         description: f.description.trim(),
         agenda_url: f.agenda_url.trim(),
         auto_agenda: f.auto_agenda,
+        ...(initial.event_id ? {} : { is_general: f.is_general }),
       });
       toast.success(initial.id ? 'Zapisano zmiany' : 'Dodano spotkanie');
       onSaved(m);
@@ -311,6 +313,14 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
           <label className="check">
             <input type="checkbox" checked={f.auto_agenda} onChange={set('auto_agenda')} />
             <span className="small">Utwórz agendę automatycznie w folderze komisji na Google Drive</span>
+          </label>
+        )}
+        {!initial.event_id && (
+          <label className="check">
+            <input type="checkbox" checked={f.is_general} onChange={set('is_general')} />
+            <span className="small">
+              <b>Spotkanie ogólne</b> – po zeskanowaniu kodu z sali obecność można potwierdzić <b>bez logowania</b>, wybierając siebie z listy członków
+            </span>
           </label>
         )}
       </form>

@@ -234,7 +234,8 @@ export function Register() {
           <input type="checkbox" checked={form.consent} onChange={set('consent')} />
           <span className="small muted">
             Wyrażam zgodę na przetwarzanie moich danych (imię, nazwisko, e-mail, dane profilu, obecności) przez Komisję Kultury i Projektów SS PWr
-            w celu organizacji prac komisji. Mogę w każdej chwili usunąć konto w ustawieniach profilu.
+            w celu organizacji prac komisji. Mogę w każdej chwili usunąć konto w ustawieniach profilu.{' '}
+            <Link to="/prywatnosc">Klauzula informacyjna (RODO)</Link>
           </span>
         </label>
         <button className="btn btn-primary btn-block" disabled={busy} style={{ height: 48 }}>

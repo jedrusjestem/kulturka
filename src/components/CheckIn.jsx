@@ -82,14 +82,13 @@ export function CheckInDisplay({ meeting, total, onClose }) {
   // licznik obecnych
   useEffect(() => {
     const load = () =>
-      api
-        .listAttendance(meeting.id)
-        .then((a) => setPresent(a.filter((x) => x.present).length))
+      Promise.all([api.listAttendance(meeting.id), meeting.is_general && !meeting.event_id ? api.listGuestAttendance(meeting.id).catch(() => []) : []])
+        .then(([a, g]) => setPresent(a.filter((x) => x.present).length + g.length))
         .catch(() => {});
     load();
     const iv = setInterval(load, 5000);
     return () => clearInterval(iv);
-  }, [meeting.id]);
+  }, [meeting.id, meeting.is_general, meeting.event_id]);
 
   return createPortal(
     <div className="checkin-screen">
@@ -99,7 +98,9 @@ export function CheckInDisplay({ meeting, total, onClose }) {
             {meeting.title}
           </b>
           <span className="small" style={{ opacity: 0.85 }}>
-            Zeskanuj aparatem albo w aplikacji: Start → „Zeskanuj kod z sali”
+            {meeting.is_general && !meeting.event_id
+              ? 'Zeskanuj aparatem telefonu – bez logowania, wybierz siebie z listy'
+              : 'Zeskanuj aparatem albo w aplikacji: Start → „Zeskanuj kod z sali”'}
           </span>
         </div>
         <button className="checkin-close" onClick={onClose} aria-label="Zakończ">
