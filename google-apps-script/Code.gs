@@ -486,7 +486,7 @@ function backup() {
     'app_settings', 'profiles', 'custom_roles', 'custom_role_assignments', 'announcements', 'meetings', 'attendance',
     'meeting_role_access', 'events', 'event_members', 'event_announcements', 'availability_polls', 'availability_responses',
     'audit_log', 'feedback', 'profile_private', 'event_roles', 'event_role_assignments', 'posts', 'post_likes', 'post_comments',
-    'member_roster', 'guest_attendance',
+    'member_roster', 'member_roster_private', 'guest_attendance',
   ];
   const data = { created_at: new Date().toISOString(), note: 'Kopia Kulturki (bez haseł i sekretów QR)', tables: {} };
   tables.forEach((t) => {

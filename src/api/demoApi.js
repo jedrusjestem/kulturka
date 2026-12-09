@@ -357,7 +357,10 @@ function seedRoster(d) {
     ['Kornelia Zawada', true, false], ['Bartek Lis', true, false], ['Ola Wrona', false, true], ['Szymon Kruk', false, true],
     ['Natalia Sowa', false, false], ['Paweł Jeż', false, false], ['Marta Sikora', true, false], ['Igor Mazur', false, false],
   ];
-  d.roster = names.map(([full_name, badge_stary, badge_e]) => ({ id: uuid(), full_name, badge_stary, badge_e, profile_id: null, created_at: now() }));
+  const mail = (n) => nameKey(n).replace(' ', '.') + '@example.com';
+  d.roster = names.map(([full_name, badge_stary, badge_e], i) => ({
+    id: uuid(), full_name, badge_stary, badge_e, profile_id: null, created_at: now(), email: mail(full_name), student_id: String(280100 + i),
+  }));
   const zofia = d.users.find((u) => u.full_name === 'Zofia Wiśniewska');
   if (zofia) d.roster.push({ id: uuid(), full_name: zofia.full_name, badge_stary: false, badge_e: true, profile_id: zofia.id, created_at: now() });
   d.guestAttendance = [];
@@ -558,7 +561,8 @@ export function createDemoApi() {
     async signUp({ email, password, fullName, consent }) {
       await delay();
       const domain = db.settings.allowed_email_domain;
-      if (domain && !email.toLowerCase().endsWith('@' + domain.toLowerCase()))
+      const byMail = (db.roster || []).find((r) => !r.profile_id && r.email && r.email.toLowerCase() === email.toLowerCase());
+      if (!byMail && domain && !email.toLowerCase().endsWith('@' + domain.toLowerCase()))
         throw new Error(`Rejestracja możliwa tylko z adresem @${domain}`);
       if (password.length < 8) throw new Error('Hasło musi mieć co najmniej 8 znaków');
       if (db.users.some((u) => u.email.toLowerCase() === email.toLowerCase()))
@@ -567,7 +571,7 @@ export function createDemoApi() {
       const u = {
         id: uuid(),
         email,
-        full_name: fullName || email.split('@')[0],
+        full_name: fullName || byMail?.full_name || email.split('@')[0],
         role: noChair ? 'admin' : 'pending',
         faculty: '',
         study_field: '',
@@ -587,8 +591,12 @@ export function createDemoApi() {
       };
       db.users.push(u);
       // nazwisko z listy członków → od razu członek i przypisanie do listy
-      if (u.role === 'pending') {
-        const cand = (db.roster || []).filter((r) => !r.profile_id && nameKey(r.full_name) === nameKey(u.full_name));
+      if (u.role === 'pending' && byMail) {
+        u.role = 'member';
+        u.approved_at = now();
+        attachRoster(byMail, u.id);
+      } else if (u.role === 'pending') {
+        const cand = (db.roster || []).filter((r) => !r.profile_id && !r.email && nameKey(r.full_name) === nameKey(u.full_name));
         if (cand.length === 1) {
           u.role = 'member';
           u.approved_at = now();
@@ -1018,9 +1026,20 @@ export function createDemoApi() {
     },
 
     // ---------- lista członków komisji ----------
-    async listRoster() {
+    async listRoster({ withPrivate = false } = {}) {
       deny(isActive(me()));
-      return [...(db.roster || [])].sort((a, b) => a.full_name.localeCompare(b.full_name, 'pl'));
+      const full = withPrivate && isBoard(me());
+      return [...(db.roster || [])]
+        .sort((a, b) => a.full_name.localeCompare(b.full_name, 'pl'))
+        .map((r) => (full ? { ...r, email: r.email || '', student_id: r.student_id || '' } : { ...r, email: undefined, student_id: undefined }));
+    },
+    async rosterLookup(email) {
+      await delay();
+      const e = String(email || '').trim().toLowerCase();
+      const r = (db.roster || []).find((x) => x.email && x.email.toLowerCase() === e);
+      const has = db.users.some((u) => u.email.toLowerCase() === e);
+      if (!r) return { found: false, has_account: has };
+      return { found: true, full_name: r.full_name, first_name: r.full_name.split(' ')[0], has_account: has || !!r.profile_id };
     },
     async saveRosterEntry({ id, ...rest }) {
       deny(isBoard(me()));

@@ -285,16 +285,42 @@ export function createSupabaseApi(url, anonKey) {
     },
 
     // ---------- lista członków komisji ----------
-    async listRoster() {
-      return check(await sb.from('member_roster').select('*').order('full_name'));
+    async listRoster({ withPrivate = false } = {}) {
+      const rows = check(await sb.from('member_roster').select('*').order('full_name'));
+      if (!withPrivate) return rows;
+      const pr = await sb.from('member_roster_private').select('roster_id, email, student_id');
+      const priv = pr.error ? [] : pr.data || [];
+      const m = Object.fromEntries(priv.map((x) => [x.roster_id, x]));
+      return rows.map((r) => ({ ...r, email: m[r.id]?.email || '', student_id: m[r.id]?.student_id || '' }));
     },
-    async saveRosterEntry({ id, ...rest }) {
-      if (id) check(await sb.from('member_roster').update(rest).eq('id', id));
-      else check(await sb.from('member_roster').insert({ ...rest, created_by: await uid() }));
+    async saveRosterEntry({ id, email, student_id, ...rest }) {
+      let rid = id;
+      if (id) {
+        if (Object.keys(rest).length) check(await sb.from('member_roster').update(rest).eq('id', id));
+      } else {
+        rid = check(await sb.from('member_roster').insert({ ...rest, created_by: await uid() }).select('id').single()).id;
+      }
+      if (email !== undefined || student_id !== undefined) {
+        const row = { roster_id: rid, updated_at: new Date().toISOString() };
+        if (email !== undefined) row.email = String(email || '').trim().toLowerCase();
+        if (student_id !== undefined) row.student_id = String(student_id || '').trim();
+        check(await sb.from('member_roster_private').upsert(row, { onConflict: 'roster_id' }));
+      }
     },
     async addRosterNames(rows) {
       const me = await uid();
-      check(await sb.from('member_roster').insert(rows.map((r) => ({ ...r, created_by: me }))));
+      const ins = check(
+        await sb.from('member_roster').insert(rows.map(({ email, student_id, ...r }) => ({ ...r, created_by: me }))).select('id, full_name')
+      );
+      const priv = ins
+        .map((x, i) => ({ roster_id: x.id, email: String(rows[i].email || '').trim().toLowerCase(), student_id: String(rows[i].student_id || '').trim() }))
+        .filter((x) => x.email || x.student_id);
+      if (priv.length) check(await sb.from('member_roster_private').insert(priv));
+    },
+    async rosterLookup(email) {
+      const res = await sb.rpc('roster_lookup', { p_email: email });
+      if (res.error) return { found: false, has_account: false }; // baza bez części 8 – zwykła rejestracja
+      return res.data || { found: false };
     },
     async deleteRosterEntry(id) {
       check(await sb.from('member_roster').delete().eq('id', id));

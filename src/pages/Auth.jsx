@@ -143,6 +143,9 @@ function DemoPersonas() {
 export function Register() {
   const toast = useToast();
   const navigate = useNavigate();
+  // krok: email → member (jest na liście) | exists (ma już konto) | new (spoza listy)
+  const [step, setStep] = useState('email');
+  const [found, setFound] = useState(null);
   const [form, setForm] = useState({ fullName: '', email: '', password: '', password2: '', consent: false });
   const [domain, setDomain] = useState('');
   const [busy, setBusy] = useState(false);
@@ -153,17 +156,38 @@ export function Register() {
     api.getPublicSettings().then((s) => setDomain(s?.allowed_email_domain || '')).catch(() => {});
   }, []);
 
+  const checkEmail = async (e) => {
+    e.preventDefault();
+    const email = form.email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast.error('Podaj poprawny adres e-mail');
+    setBusy(true);
+    try {
+      const r = await api.rosterLookup(email);
+      setFound(r);
+      setForm((f) => ({ ...f, email }));
+      if (r.has_account) setStep('exists');
+      else if (r.found) {
+        setForm((f) => ({ ...f, fullName: r.full_name }));
+        setStep('member');
+      } else setStep('new');
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     if (form.password.length < 8) return toast.error('Hasło musi mieć co najmniej 8 znaków');
     if (form.password !== form.password2) return toast.error('Hasła nie są takie same');
-    if (domain && !form.email.toLowerCase().endsWith('@' + domain.toLowerCase()))
+    if (step === 'new' && domain && !form.email.toLowerCase().endsWith('@' + domain.toLowerCase()))
       return toast.error(`Użyj adresu w domenie @${domain}`);
     if (!form.consent) return toast.error('Zaakceptuj zgodę na przetwarzanie danych');
     setBusy(true);
     try {
       const res = await api.signUp({
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
         password: form.password,
         fullName: form.fullName.trim(),
         consent: form.consent,
@@ -186,62 +210,132 @@ export function Register() {
           </div>
           <h2>Sprawdź skrzynkę</h2>
           <p className="muted">
-            Wysłaliśmy link potwierdzający na <b>{form.email}</b>. Po potwierdzeniu zaloguj się – Twoje konto będzie czekało na akceptację zarządu.
+            Wysłaliśmy link potwierdzający na <b>{form.email}</b>. Kliknij go, a potem zaloguj się adresem e-mail i hasłem.
+            {step === 'new' ? ' Twoje konto będzie czekało na akceptację zarządu.' : ''}
           </p>
           <Link to="/" className="btn btn-secondary">Wróć do logowania</Link>
         </div>
       </AuthShell>
     );
 
+  const consentBox = (
+    <label className="check">
+      <input type="checkbox" checked={form.consent} onChange={set('consent')} />
+      <span className="small muted">
+        Wyrażam zgodę na przetwarzanie moich danych (imię, nazwisko, e-mail, dane profilu, obecności) przez Komisję Kultury i Projektów SS PWr
+        w celu organizacji prac komisji. Mogę w każdej chwili usunąć konto w ustawieniach profilu.{' '}
+        <Link to="/prywatnosc">Klauzula informacyjna (RODO)</Link>
+      </span>
+    </label>
+  );
+  const passwordFields = (
+    <div className="grid grid-2" style={{ gap: 12 }}>
+      <div className="field">
+        <label htmlFor="p1">Hasło</label>
+        <input id="p1" className="input" type="password" required minLength={8} value={form.password}
+          onChange={set('password')} autoComplete="new-password" autoFocus={step === 'member'} />
+        <span className="hint">Co najmniej 8 znaków.</span>
+      </div>
+      <div className="field">
+        <label htmlFor="p2">Powtórz hasło</label>
+        <input id="p2" className="input" type="password" required value={form.password2} onChange={set('password2')}
+          autoComplete="new-password" />
+      </div>
+    </div>
+  );
+  const back = (
+    <button type="button" className="row small muted" style={{ marginBottom: 14, border: 0, background: 'none', cursor: 'pointer', padding: 0 }}
+      onClick={() => setStep('email')}>
+      <ArrowLeft size={16} /> Zmień adres e-mail
+    </button>
+  );
+
   return (
     <AuthShell>
-      <Link to="/" className="row small muted" style={{ marginBottom: 14 }}>
-        <ArrowLeft size={16} /> Logowanie
-      </Link>
-      <h2>Dołącz do komisji</h2>
-      <p className="muted" style={{ marginBottom: 22 }}>
-        Po rejestracji ktoś z zarządu zatwierdzi Twoje konto.
-      </p>
-      <form className="stack" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="fn">Imię i nazwisko</label>
-          <div className="input-icon">
-            <User size={18} />
-            <input id="fn" className="input" required value={form.fullName} onChange={set('fullName')} autoComplete="name" />
+      {step === 'email' && (
+        <>
+          <Link to="/" className="row small muted" style={{ marginBottom: 14 }}>
+            <ArrowLeft size={16} /> Logowanie
+          </Link>
+          <h2>Dołącz do Kulturki</h2>
+          <p className="muted" style={{ marginBottom: 22 }}>
+            Podaj adres e-mail, który wpisałeś(-aś) w formularzu dla członków komisji – sprawdzimy, czy jesteś na liście.
+          </p>
+          <form className="stack" onSubmit={checkEmail}>
+            <div className="field">
+              <label htmlFor="em">E-mail</label>
+              <div className="input-icon">
+                <Mail size={18} />
+                <input id="em" className="input" type="email" required value={form.email} onChange={set('email')}
+                  autoComplete="email" placeholder="twoj@email.pl" autoFocus />
+              </div>
+            </div>
+            <button className="btn btn-primary btn-block" disabled={busy} style={{ height: 48 }}>
+              {busy ? 'Sprawdzanie…' : 'Dalej'}
+            </button>
+          </form>
+        </>
+      )}
+
+      {step === 'exists' && (
+        <>
+          {back}
+          <h2>Masz już konto 🙂</h2>
+          <p className="muted" style={{ marginBottom: 22 }}>
+            Adres <b>{form.email}</b> ma już konto w Kulturce. Zaloguj się – a jeśli nie pamiętasz hasła, ustaw nowe.
+          </p>
+          <div className="stack">
+            <Link to="/" className="btn btn-primary btn-block" style={{ height: 48 }}>Zaloguj się</Link>
+            <Link to="/reset" className="btn btn-ghost btn-block">Nie pamiętam hasła</Link>
           </div>
-        </div>
-        <div className="field">
-          <label htmlFor="em">E-mail {domain && <span className="muted">(tylko @{domain})</span>}</label>
-          <div className="input-icon">
-            <Mail size={18} />
-            <input id="em" className="input" type="email" required value={form.email} onChange={set('email')}
-              autoComplete="email" placeholder={domain ? `nr_albumu@${domain}` : 'twoj@email.pl'} />
-          </div>
-        </div>
-        <div className="grid grid-2" style={{ gap: 12 }}>
-          <div className="field">
-            <label htmlFor="p1">Hasło</label>
-            <input id="p1" className="input" type="password" required minLength={8} value={form.password}
-              onChange={set('password')} autoComplete="new-password" />
-          </div>
-          <div className="field">
-            <label htmlFor="p2">Powtórz hasło</label>
-            <input id="p2" className="input" type="password" required value={form.password2} onChange={set('password2')}
-              autoComplete="new-password" />
-          </div>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={form.consent} onChange={set('consent')} />
-          <span className="small muted">
-            Wyrażam zgodę na przetwarzanie moich danych (imię, nazwisko, e-mail, dane profilu, obecności) przez Komisję Kultury i Projektów SS PWr
-            w celu organizacji prac komisji. Mogę w każdej chwili usunąć konto w ustawieniach profilu.{' '}
-            <Link to="/prywatnosc">Klauzula informacyjna (RODO)</Link>
-          </span>
-        </label>
-        <button className="btn btn-primary btn-block" disabled={busy} style={{ height: 48 }}>
-          {busy ? 'Tworzenie konta…' : 'Utwórz konto'}
-        </button>
-      </form>
+        </>
+      )}
+
+      {step === 'member' && (
+        <>
+          {back}
+          <h2>Cześć, {found?.first_name}! 👋</h2>
+          <p className="muted" style={{ marginBottom: 22 }}>
+            Jesteś na liście członków komisji jako <b>{found?.full_name}</b>. Utwórz hasło – będziesz się nim logować razem z adresem{' '}
+            <b>{form.email}</b>. Konto od razu będzie aktywne.
+          </p>
+          <form className="stack" onSubmit={submit}>
+            {passwordFields}
+            {consentBox}
+            <button className="btn btn-primary btn-block" disabled={busy} style={{ height: 48 }}>
+              {busy ? 'Tworzenie konta…' : 'Utwórz hasło i konto'}
+            </button>
+          </form>
+        </>
+      )}
+
+      {step === 'new' && (
+        <>
+          {back}
+          <h2>Nie ma Cię na liście</h2>
+          <p className="muted" style={{ marginBottom: 22 }}>
+            Adresu <b>{form.email}</b> nie ma na liście członków. Sprawdź, czy to ten sam adres co w formularzu – albo załóż konto, a ktoś z zarządu je
+            zatwierdzi.
+          </p>
+          <form className="stack" onSubmit={submit}>
+            <div className="field">
+              <label htmlFor="fn">Imię i nazwisko</label>
+              <div className="input-icon">
+                <User size={18} />
+                <input id="fn" className="input" required value={form.fullName} onChange={set('fullName')} autoComplete="name" autoFocus />
+              </div>
+            </div>
+            {domain && !form.email.toLowerCase().endsWith('@' + domain.toLowerCase()) && (
+              <div className="alert alert-danger small">Spoza listy członków można się zarejestrować tylko adresem @{domain}.</div>
+            )}
+            {passwordFields}
+            {consentBox}
+            <button className="btn btn-primary btn-block" disabled={busy} style={{ height: 48 }}>
+              {busy ? 'Tworzenie konta…' : 'Utwórz konto'}
+            </button>
+          </form>
+        </>
+      )}
     </AuthShell>
   );
 }

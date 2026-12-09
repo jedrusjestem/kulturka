@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Trash2, Link2, Unlink, Info, ListChecks } from 'lucide-react';
+import { Plus, Search, Trash2, Link2, Unlink, Info, ListChecks, Pencil } from 'lucide-react';
 import { api } from '../api';
 import { Empty, Modal, Spinner, useConfirm, useToast } from './ui';
 import MemberBadges from './MemberBadges';
@@ -15,8 +15,9 @@ export default function RosterAdmin({ people, reload }) {
   const [filter, setFilter] = useState('all');
   const [adding, setAdding] = useState(false);
   const [linking, setLinking] = useState(null);
+  const [editing, setEditing] = useState(null);
 
-  const load = useCallback(() => api.listRoster().then(setRoster).catch((e) => toast.error(e)), [toast]);
+  const load = useCallback(() => api.listRoster({ withPrivate: true }).then(setRoster).catch((e) => toast.error(e)), [toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -27,7 +28,7 @@ export default function RosterAdmin({ people, reload }) {
     const words = nameKey(q).split(' ').filter(Boolean);
     return roster
       .filter((r) => (filter === 'nolink' ? !r.profile_id : filter === 'linked' ? !!r.profile_id : true))
-      .filter((r) => words.every((w) => nameKey(r.full_name + ' ' + (byId[r.profile_id]?.full_name || '')).includes(w)))
+      .filter((r) => words.every((w) => nameKey([r.full_name, byId[r.profile_id]?.full_name, r.email, r.student_id].filter(Boolean).join(' ')).includes(w)))
       .sort((a, b) => bySurname(a.full_name, b.full_name));
   }, [roster, q, filter, byId]);
 
@@ -68,8 +69,8 @@ export default function RosterAdmin({ people, reload }) {
         <Info size={18} />
         <div>
           Lista członków komisji – także osób, które nie mają jeszcze konta. Na <b>spotkaniach ogólnych</b> każdy może po zeskanowaniu kodu z sali zaznaczyć
-          siebie z tej listy bez logowania. Gdy ktoś zarejestruje się na to samo imię i nazwisko, konto zostaje <b>od razu przypisane</b> (bez akceptacji),
-          razem z wcześniejszymi obecnościami. Jeśli ktoś podał inną formę imienia (np. „Jakub” zamiast „Kuba”), przypisz konto ręcznie.
+          siebie z tej listy bez logowania. Gdy ktoś zarejestruje się <b>adresem e-mail z tej listy</b>, konto zostaje od razu przypisane (bez
+          akceptacji), razem z wcześniejszymi obecnościami i numerem indeksu. E-maile i numery indeksów widzi tylko zarząd.
         </div>
       </div>
       <div className="row row-wrap" style={{ gap: 12 }}>
@@ -113,6 +114,14 @@ export default function RosterAdmin({ people, reload }) {
                   ) : (
                     'bez konta'
                   )}
+                  {(r.email || r.student_id) && (
+                    <span>
+                      {' · '}
+                      {r.email}
+                      {r.email && r.student_id ? ' · ' : ''}
+                      {r.student_id && `indeks ${r.student_id}`}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -133,6 +142,9 @@ export default function RosterAdmin({ people, reload }) {
                     <Link2 size={15} /> Przypisz
                   </button>
                 )}
+                <button className="btn btn-ghost btn-sm" onClick={() => setEditing(r)} title="Edytuj dane" aria-label="Edytuj dane">
+                  <Pencil size={15} />
+                </button>
                 <button className="btn btn-ghost btn-sm" onClick={() => remove(r)} title="Usuń z listy" aria-label="Usuń z listy">
                   <Trash2 size={15} />
                 </button>
@@ -149,6 +161,17 @@ export default function RosterAdmin({ people, reload }) {
           onClose={() => setAdding(false)}
           onDone={() => {
             setAdding(false);
+            load();
+          }}
+        />
+      )}
+      {editing && (
+        <EditModal
+          entry={editing}
+          existing={roster}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
             load();
           }}
         />
@@ -175,18 +198,24 @@ function AddModal({ existing, onClose, onDone }) {
   const [stary, setStary] = useState(false);
   const [e, setE] = useState(false);
   const [busy, setBusy] = useState(false);
+  // linia: „Imię Nazwisko” albo „Imię Nazwisko; e-mail; nr indeksu” (także kolumny wklejone z arkusza)
   const names = text
     .split('\n')
-    .map((x) => x.trim().replace(/\s+/g, ' '))
-    .filter((x) => x.length >= 3);
+    .map((line) => {
+      const parts = line.split(/[;\t]/).map((x) => x.trim());
+      const email = parts.find((x) => x.includes('@')) || '';
+      const student_id = parts.slice(1).find((x) => /^\d{4,10}$/.test(x)) || '';
+      return { full_name: parts[0].replace(/\s+/g, ' '), email: email.toLowerCase(), student_id };
+    })
+    .filter((x) => x.full_name.length >= 3);
   const keys = new Set(existing.map((r) => nameKey(r.full_name)));
-  const fresh = [...new Map(names.filter((n) => !keys.has(nameKey(n))).map((n) => [nameKey(n), n])).values()];
+  const fresh = [...new Map(names.filter((n) => !keys.has(nameKey(n.full_name))).map((n) => [nameKey(n.full_name), n])).values()];
 
   const submit = async () => {
     if (!fresh.length) return toast.error('Brak nowych osób do dodania');
     setBusy(true);
     try {
-      await api.addRosterNames(fresh.map((full_name) => ({ full_name, badge_stary: stary, badge_e: e })));
+      await api.addRosterNames(fresh.map((n) => ({ ...n, badge_stary: stary, badge_e: e })));
       toast.success(`Dodano ${fresh.length} ${fresh.length === 1 ? 'osobę' : 'osób'}`);
       onDone();
     } catch (err) {
@@ -212,11 +241,12 @@ function AddModal({ existing, onClose, onDone }) {
     >
       <div className="stack">
         <div className="field">
-          <label>Imiona i nazwiska – jedna osoba w linii</label>
-          <textarea className="textarea" rows={8} value={text} onChange={(ev) => setText(ev.target.value)} placeholder={'Anna Kowalska\nJan Nowak'} autoFocus />
+          <label>Jedna osoba w linii: imię i nazwisko; e-mail; nr indeksu</label>
+          <textarea className="textarea" rows={8} value={text} onChange={(ev) => setText(ev.target.value)}
+            placeholder={'Anna Kowalska; anna@gmail.com; 280123\nJan Nowak'} autoFocus />
           <span className="hint">
             {names.length - fresh.length > 0 ? `${names.length - fresh.length} już jest na liście – zostaną pominięte. ` : ''}Bez pseudonimów, tak jak
-            w dokumentach.
+            w dokumentach. E-mail i indeks są opcjonalne – z adresem z listy rejestracja przypisze konto automatycznie.
           </span>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -229,6 +259,54 @@ function AddModal({ existing, onClose, onDone }) {
           <span className="tiny muted">odznaki dla wszystkich dodawanych</span>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+function EditModal({ entry, existing, onClose, onDone }) {
+  const toast = useToast();
+  const [f, setF] = useState({ full_name: entry.full_name, email: entry.email || '', student_id: entry.student_id || '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const submit = async (ev) => {
+    ev.preventDefault();
+    const full_name = f.full_name.trim().replace(/\s+/g, ' ');
+    const email = f.email.trim().toLowerCase();
+    if (full_name.length < 3) return toast.error('Podaj imię i nazwisko');
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast.error('Niepoprawny adres e-mail');
+    if (existing.some((r) => r.id !== entry.id && nameKey(r.full_name) === nameKey(full_name))) return toast.error('Ta osoba już jest na liście');
+    if (email && existing.some((r) => r.id !== entry.id && (r.email || '').toLowerCase() === email)) return toast.error('Ten e-mail ma już inna osoba z listy');
+    setBusy(true);
+    try {
+      await api.saveRosterEntry({ id: entry.id, full_name, email, student_id: f.student_id.trim() });
+      toast.success('Zapisano');
+      onDone();
+    } catch (err) {
+      toast.error(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Dane osoby z listy" onClose={onClose} width={480}>
+      <form className="stack" onSubmit={submit}>
+        <div className="field">
+          <label>Imię i nazwisko</label>
+          <input className="input" value={f.full_name} onChange={set('full_name')} required autoFocus />
+        </div>
+        <div className="field">
+          <label>E-mail</label>
+          <input className="input" type="email" value={f.email} onChange={set('email')} placeholder="adres z formularza" />
+          <span className="hint">Rejestracja tym adresem od razu przypisze konto do tej osoby.</span>
+        </div>
+        <div className="field">
+          <label>Numer indeksu</label>
+          <input className="input" value={f.student_id} onChange={set('student_id')} maxLength={20} inputMode="numeric" />
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Anuluj</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'Zapisywanie…' : 'Zapisz'}</button>
+        </div>
+      </form>
     </Modal>
   );
 }
