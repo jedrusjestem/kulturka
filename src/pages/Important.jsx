@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { Avatar, Empty, Linkify, Spinner, useConfirm, useToast } from '../components/ui';
 import AvailabilityPoll from '../components/AvailabilityPoll';
 import { AnnouncementComposer } from './EventDetail';
+import RecruitingCard from '../components/RecruitingEvents';
 import { fmtDateTime, relTime } from '../lib/format';
 
 export default function Important() {
@@ -59,6 +60,8 @@ export default function Important() {
           <Plus size={18} /> Nowe ogłoszenie
         </button>
       </div>
+
+      <RecruitingCard />
 
       <div className="tabs" style={{ marginBottom: 18 }}>
         <button className={`tab ${tab === 'published' ? 'active' : ''}`} onClick={() => setTab('published')}>
@@ -174,7 +177,7 @@ export default function Important() {
       {composer && (
         <AnnouncementComposer
           direct={perms.postImportant}
-          canNotify={perms.postImportant}
+          canNotify={false}
           notifyLabel="Wyślij powiadomienie e-mail do wszystkich członków"
           onClose={() => setComposer(false)}
           onSubmit={async ({ title, body, notify, poll }) => {

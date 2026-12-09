@@ -361,6 +361,9 @@ export function createSupabaseApi(url, anonKey) {
     async deleteEvent(id) {
       check(await sb.from('events').delete().eq('id', id));
     },
+    async setEventTrack(eventId, track, recruitUntil, endsAt) {
+      check(await sb.rpc('set_event_track', { p_event: eventId, p_track: track, p_recruit_until: recruitUntil, p_ends_at: endsAt }));
+    },
     async listEventMembers(eventId) {
       return check(
         await sb

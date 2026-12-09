@@ -11,6 +11,8 @@ import { useAuth } from '../auth';
 import { Avatar, Empty, gear, CustomRoleBadges } from '../components/ui';
 import { fmtTime, fmtWeekday, relTime, sameDay } from '../lib/format';
 import { isMemberRole } from '../lib/perms';
+import { RecruitingItems, recruitingEvents } from '../components/RecruitingEvents';
+import { eventFinished } from '../lib/events';
 
 export function DateChip({ date }) {
   const d = new Date(date);
@@ -58,7 +60,8 @@ export default function HomePage() {
   const today = upcoming.find((m) => sameDay(m.starts_at, new Date()));
   const myEvents = (data?.events || [])
     .map((e) => ({ e, m: data.myEv.find((x) => x.event_id === e.id && x.status === 'accepted') }))
-    .filter((x) => x.m && x.e.status === 'active');
+    .filter((x) => x.m && !eventFinished(x.e));
+  const recruiting = recruitingEvents(data?.events || []);
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -242,10 +245,11 @@ export default function HomePage() {
               <div className="skeleton" style={{ height: 52 }} />
               <div className="skeleton" style={{ height: 52 }} />
             </div>
-          ) : published.length === 0 ? (
+          ) : published.length === 0 && recruiting.length === 0 ? (
             <Empty icon={Megaphone} title="Brak ogłoszeń" />
           ) : (
             <div className="list">
+              <RecruitingItems events={data.events} myEv={data.myEv} />
               {published.map((a) => (
                 <Link key={a.id} to="/wazne" className="list-item" style={{ alignItems: 'flex-start' }}>
                   <Avatar profile={a.author} size={36} />

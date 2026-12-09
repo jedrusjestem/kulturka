@@ -269,40 +269,11 @@ export default function MeetingDetail() {
             {m.description}
           </p>
         )}
-        <div className="row row-wrap" style={{ marginTop: 16 }}>
-          {m.agenda_url ? (
+        {m.agenda_url && (
+          <div className="row row-wrap" style={{ marginTop: 16 }}>
             <a className="btn btn-secondary" href={m.agenda_url} target="_blank" rel="noopener noreferrer">
-              <FileText size={17} /> Agenda (Google Docs)
+              <FileText size={17} /> Agenda
             </a>
-          ) : (
-            <span className="badge">
-              <FileText size={13} /> {m.auto_agenda ? 'Agenda zostanie utworzona automatycznie' : 'Brak agendy'}
-            </span>
-          )}
-          {mp.scan && m.sheet_url && (
-            <a className="btn btn-ghost" href={m.sheet_url} target="_blank" rel="noopener noreferrer">
-              <Sheet size={17} /> Lista obecności (Arkusz)
-            </a>
-          )}
-        </div>
-        {mp.scan && (
-          <div className="row row-wrap small muted" style={{ marginTop: 14, gap: 8, paddingTop: 14, borderTop: '1px solid var(--gray-100)' }}>
-            <span className="row" style={{ gap: 6, flex: '1 1 220px', alignItems: 'flex-start' }}>
-              {m.dirty ? <CloudOff size={15} style={{ flexShrink: 0, marginTop: 2 }} /> : <Cloud size={15} color="var(--success)" style={{ flexShrink: 0, marginTop: 2 }} />}
-              {m.dirty
-                ? 'Zmiany czekają na synchronizację z Google (automatycznie co kilka minut)'
-                : `Zsynchronizowano z Google ${m.synced_at ? relTime(m.synced_at) : ''}`}
-            </span>
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={async () => {
-                const ok = await requestSync();
-                toast(ok ? 'Wysłano żądanie synchronizacji' : 'Synchronizacja Google nie jest jeszcze skonfigurowana');
-                setTimeout(load, 6000);
-              }}
-            >
-              <RefreshCw size={14} /> Synchronizuj teraz
-            </button>
           </div>
         )}
       </div>

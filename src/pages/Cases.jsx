@@ -602,7 +602,6 @@ function CaseModal({ c, board, onClose, onSaved }) {
           </label>
           <textarea className="textarea" rows={3} maxLength={3000} value={f.response} onChange={set('response')}
             placeholder="Zobaczy ją w „Moje zgłoszenia” (także przy zgłoszeniu anonimowym)." />
-          {!c.anonymous && <span className="hint">Zgłaszający dostanie powiadomienie e-mail o odpowiedzi i zmianie statusu.</span>}
         </div>
         <div className="alert" style={{ fontSize: 13 }}>
           <Info size={16} /> Treści zgłoszenia nie można edytować – zostaje w oryginalnej formie.

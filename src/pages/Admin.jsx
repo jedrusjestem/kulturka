@@ -38,7 +38,7 @@ export default function Admin() {
     ['members', Users, 'Członkowie i role'],
     ['roster', ListChecks, 'Lista członków'],
     ['roles', Tags, 'Role tymczasowe'],
-    ['settings', Settings, 'Google i ustawienia'],
+    ['settings', Settings, 'Ustawienia'],
     ['export', Download, 'Eksport'],
     ['audit', History, 'Dziennik'],
     ...(perms.chair ? [['feedback', Bug, 'Zgłoszenia problemów']] : []),
@@ -521,117 +521,6 @@ function SettingsTab({ canEdit }) {
           <Info size={18} /> Ustawienia może zmieniać tylko przewodniczący lub administrator.
         </div>
       )}
-      <div className="card card-pad stack">
-        <h3>Google Drive – agendy i listy obecności</h3>
-        <div className="alert" style={{ fontSize: 13.5 }}>
-          <Info size={18} />
-          <div>
-            Synchronizację wykonuje skrypt Google Apps Script działający na koncie Google komisji (instrukcja w pliku <b>docs/GOOGLE.md</b>). Co kilka minut
-            tworzy agendy (Google Docs) i arkusze obecności (Google Sheets) w folderze poniżej oraz uzupełnia zbiorczą frekwencję.
-          </div>
-        </div>
-        <div className="field">
-          <label>Folder na Google Drive (link lub ID)</label>
-          <div className="input-icon">
-            <FolderOpen size={18} />
-            <input className="input" value={s.drive_folder_id} onChange={set('drive_folder_id')} disabled={!canEdit}
-              placeholder="https://drive.google.com/drive/folders/…" />
-          </div>
-          <span className="hint">Konto Google, na którym działa skrypt, musi mieć do tego folderu uprawnienia edycji.</span>
-        </div>
-        <div className="field">
-          <label>Szablon agendy (opcjonalnie, link do Google Docs)</label>
-          <input className="input" value={s.agenda_template_id} onChange={set('agenda_template_id')} disabled={!canEdit}
-            placeholder="https://docs.google.com/document/d/…" />
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={!!s.share_agendas} disabled={!canEdit}
-            onChange={(e) => setS((x) => ({ ...x, share_agendas: e.target.checked }))} />
-          <span className="small">
-            Udostępniaj agendy (Google Docs) do edycji osobom z uprawnieniem do edycji danego spotkania. Działa dla adresów e-mail
-            powiązanych z kontem Google.
-          </span>
-        </label>
-        <div className="field">
-          <label>Adres wdrożonego Apps Script (do „Synchronizuj teraz”)</label>
-          <input className="input" value={s.apps_script_url} onChange={set('apps_script_url')} disabled={!canEdit}
-            placeholder="https://script.google.com/macros/s/…/exec" />
-        </div>
-        <div className="row row-wrap">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={async () => {
-              const ok = await requestSync();
-              toast(ok ? 'Wysłano żądanie synchronizacji' : 'Najpierw zapisz adres Apps Script');
-            }}
-          >
-            <RefreshCw size={16} /> Synchronizuj teraz
-          </button>
-          {s.drive_folder_id && (
-            <a className="btn btn-ghost" href={`https://drive.google.com/drive/folders/${s.drive_folder_id}`} target="_blank" rel="noopener noreferrer">
-              <FolderOpen size={16} /> Otwórz folder
-            </a>
-          )}
-        </div>
-      </div>
-
-      <div className="card card-pad stack">
-        <h3 className="row" style={{ gap: 8 }}>
-          <Mail size={18} /> Powiadomienia e-mail i kopie zapasowe
-        </h3>
-        <p className="small muted">
-          E-maile wysyła skrypt Google z konta komisji (limit Google: ok. 100 adresatów dziennie na zwykłym koncie). Zawsze wysyłane są:
-          zatwierdzenie konta, przyjęcie do wydarzenia, zgłoszenia do wydarzeń (dla sztabu) oraz ogłoszenia z zaznaczonym „wyślij e-mail”.
-          Każdy może wyłączyć e-maile w swoim profilu.
-        </p>
-        <div className="grid grid-2" style={{ gap: 12 }}>
-          <div className="field">
-            <label>Nazwa nadawcy</label>
-            <input className="input" value={s.mail_sender_name ?? 'Kulturka – KKiP SS PWr'} onChange={set('mail_sender_name')} disabled={!canEdit}
-              maxLength={80} placeholder="Kulturka – KKiP SS PWr" />
-            <span className="hint">Tak podpisane są maile w skrzynce odbiorcy.</span>
-          </div>
-          <div className="field">
-            <label>Odpowiedzi na maile trafiają do</label>
-            <input className="input" type="email" value={s.mail_reply_to ?? ''} onChange={set('mail_reply_to')} disabled={!canEdit}
-              placeholder="puste = aktualny przewodniczący" />
-            <span className="hint">Zostaw puste, a odpowiedzi same trafią do osoby z rolą przewodniczącego – także po zmianie zarządu.</span>
-          </div>
-        </div>
-        <div className="alert" style={{ fontSize: 13 }}>
-          <Info size={16} />
-          <div>
-            Sam adres nadawcy to konto Google, na którym działa skrypt (Google nie pozwala go podmienić). Przy zmianie zarządu nowa osoba uruchamia skrypt na
-            swoim koncie według instrukcji w <b>docs/GOOGLE.md</b> (ok. 10 minut) – dane w aplikacji zostają bez zmian.
-          </div>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={!!s.meeting_reminders} disabled={!canEdit}
-            onChange={(e) => setS((x) => ({ ...x, meeting_reminders: e.target.checked }))} />
-          <span>Przypomnienie e-mail dzień przed spotkaniem (do członków / zespołu wydarzenia)</span>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={s.backups_enabled !== false} disabled={!canEdit}
-            onChange={(e) => setS((x) => ({ ...x, backups_enabled: e.target.checked }))} />
-          <span>Cotygodniowa automatyczna kopia zapasowa bazy (plik JSON w podfolderze „Kopie zapasowe” na Dysku komisji)</span>
-        </label>
-      </div>
-
-      <div className="card card-pad stack">
-        <h3 className="row" style={{ gap: 8 }}>
-          <Sparkles size={18} /> Społeczność
-        </h3>
-        <label className="check">
-          <input type="checkbox" checked={s.community_enabled !== false} disabled={!canEdit}
-            onChange={(e) => setS((x) => ({ ...x, community_enabled: e.target.checked }))} />
-          <span>
-            Włącz zakładkę „Społeczność” (posty, komentarze, story). Po wyłączeniu znika z menu u wszystkich, a treści zostają w bazie – można ją
-            włączyć ponownie w dowolnym momencie.
-          </span>
-        </label>
-      </div>
-
       <div className="card card-pad stack">
         <h3>Rejestracja i komisja</h3>
         <div className="field">

@@ -12,6 +12,8 @@ import { EVENT_ROLE_LABELS, eventPerms, isMemberRole } from '../lib/perms';
 import { fmtDateTime, relTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import { EventForm, eventDates } from './Events';
+import { eventFinished, trackOpen } from '../lib/events';
+import { toLocalInput } from '../lib/format';
 import { MeetingForm, MeetingList } from './Meetings';
 
 export default function EventDetail() {
@@ -83,7 +85,7 @@ export default function EventDetail() {
             </span>
           ))}
           {mine?.status === 'applied' && <span className="badge badge-event">Twoje zgłoszenie czeka na decyzję</span>}
-          {event.status === 'finished' && <span className="badge badge-event">Zakończone</span>}
+          {eventFinished(event) && <span className="badge badge-event">Zakończone</span>}
         </div>
         <h1>{event.name}</h1>
         <div className="meta">
@@ -100,7 +102,7 @@ export default function EventDetail() {
           </span>
         </div>
         <div className="hero-actions">
-          {!mine && event.status === 'active' && event.recruitment_open && (
+          {!mine && (trackOpen(event, 'crew') || trackOpen(event, 'staff')) && (
             <button className="btn" onClick={() => setApply(true)}>
               <UserPlus size={17} /> Zgłoś się do zespołu
             </button>
@@ -126,8 +128,8 @@ export default function EventDetail() {
             Ogłoszenia, ankiety i spotkania tego wydarzenia widzi tylko jego zespół.{' '}
             {mine?.status === 'applied'
               ? 'Gdy sztab przyjmie Twoje zgłoszenie, wydarzenie pojawi się w „Twoich wydarzeniach”.'
-              : event.recruitment_open && event.status === 'active'
-                ? 'Zgłoś się, a po przyjęciu zostaniesz dodany(-a) automatycznie.'
+              : trackOpen(event, 'crew') || trackOpen(event, 'staff')
+                ? `Zgłoś się, a po przyjęciu zostaniesz dodany(-a) automatycznie.${recruitInfo(event)}`
                 : 'Rekrutacja jest zamknięta.'}
           </div>
         </div>
@@ -143,6 +145,7 @@ export default function EventDetail() {
       </div>
 
       {tab === 'wazne' && ep.member && <EventAnnouncements event={event} ep={ep} />}
+      {tab === 'zespol' && (ep.team || ep.admin) && <TrackDates event={event} ep={ep} reload={load} />}
       {tab === 'zespol' && <Team event={event} members={members} ep={ep} reload={load} roleData={roleData} />}
       {tab === 'role' && ep.admin && <EventRoles event={event} members={members} roleData={roleData} reload={load} />}
       {tab === 'spotkania' && ep.member && <EventMeetings event={event} ep={ep} />}
@@ -179,7 +182,9 @@ function LeaveButton({ event, applied, onDone }) {
 
 function ApplyModal({ event, onClose, onDone }) {
   const toast = useToast();
-  const [role, setRole] = useState('crew');
+  const crewOpen = trackOpen(event, 'crew');
+  const staffOpen = trackOpen(event, 'staff');
+  const [role, setRole] = useState(crewOpen ? 'crew' : 'staff');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -216,12 +221,16 @@ function ApplyModal({ event, onClose, onDone }) {
         <div className="field">
           <label>Chcę dołączyć do</label>
           <div className="tabs">
-            <button type="button" className={`tab ${role === 'crew' ? 'active' : ''}`} onClick={() => setRole('crew')}>
-              Kadry
-            </button>
-            <button type="button" className={`tab ${role === 'staff' ? 'active' : ''}`} onClick={() => setRole('staff')}>
-              Sztabu
-            </button>
+            {crewOpen && (
+              <button type="button" className={`tab ${role === 'crew' ? 'active' : ''}`} onClick={() => setRole('crew')}>
+                Kadry
+              </button>
+            )}
+            {staffOpen && (
+              <button type="button" className={`tab ${role === 'staff' ? 'active' : ''}`} onClick={() => setRole('staff')}>
+                Sztabu
+              </button>
+            )}
           </div>
           <span className="hint">
             {role === 'staff'
@@ -365,7 +374,7 @@ function EventAnnouncements({ event, ep }) {
       {composer && (
         <AnnouncementComposer
           initial={composer.id ? composer : null}
-          canNotify={ep.post}
+          canNotify={false}
           direct={ep.post}
           onClose={() => setComposer(null)}
           onSubmit={async ({ title, body, notify, poll }) => {
@@ -1079,5 +1088,79 @@ function EventRoleGrant({ role, team, onClose, onSave }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+const fmtD = (v) => (v ? new Date(v).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
+function recruitInfo(e) {
+  const parts = [];
+  if (trackOpen(e, 'crew')) parts.push(`kadra${e.crew_recruit_until ? ` do ${fmtD(e.crew_recruit_until)}` : ''}`);
+  if (trackOpen(e, 'staff')) parts.push(`sztab${e.staff_recruit_until ? ` do ${fmtD(e.staff_recruit_until)}` : ''}`);
+  return parts.length ? ` Rekrutacja: ${parts.join(', ')}.` : '';
+}
+
+/** Terminy rekrutacji i zakończenia: kadra (ustala sztab / rola z uprawnieniem do zespołu), sztab (ustala koordynator główny) */
+function TrackDates({ event, ep, reload }) {
+  const rows = [
+    ['crew', 'Kadra', event.crew_recruit_until, event.crew_ends_at, ep.team, 'ustala sztab'],
+    ['staff', 'Sztab', event.staff_recruit_until, event.staff_ends_at, ep.admin, 'ustala koordynator główny'],
+  ];
+  return (
+    <div className="card card-pad stack" style={{ marginBottom: 16, gap: 12 }}>
+      <div>
+        <h3>Terminy rekrutacji i zakończenia</h3>
+        <p className="small muted" style={{ margin: 0 }}>
+          Po końcu rekrutacji wydarzenie znika osobom, które się nie zgłosiły. Zgłoszeni widzą je do zakończenia swojej części, a po zakończeniu
+          wszystkiego wydarzenie trafia do „Zakończone” (widzi je tylko przewodniczący). Puste pole = bez terminu.
+        </p>
+      </div>
+      {rows.map(([track, label, ru, ea, can, who]) => (
+        <TrackRow key={track} event={event} track={track} label={label} recruitUntil={ru} endsAt={ea} canEdit={can} who={who} reload={reload} />
+      ))}
+    </div>
+  );
+}
+
+function TrackRow({ event, track, label, recruitUntil, endsAt, canEdit, who, reload }) {
+  const toast = useToast();
+  const [f, setF] = useState({ ru: toLocalInput(recruitUntil), ea: toLocalInput(endsAt) });
+  const [busy, setBusy] = useState(false);
+  const dirty = f.ru !== toLocalInput(recruitUntil) || f.ea !== toLocalInput(endsAt);
+  const iso = (v) => (v ? new Date(v).toISOString() : null);
+  const save = async () => {
+    if (f.ru && f.ea && f.ea < f.ru) return toast.error('Zakończenie nie może być przed końcem rekrutacji');
+    setBusy(true);
+    try {
+      await api.setEventTrack(event.id, track, iso(f.ru), iso(f.ea));
+      toast.success(`Zapisano terminy: ${label.toLowerCase()}`);
+      reload();
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="row row-wrap" style={{ gap: 12, alignItems: 'flex-end', paddingTop: 12, borderTop: '1px solid var(--gray-100)' }}>
+      <div style={{ flex: '1 1 140px' }}>
+        <b>{label}</b>
+        <div className="tiny muted">
+          {trackOpen(event, track) ? 'rekrutacja trwa' : 'rekrutacja zamknięta'} · {who}
+        </div>
+      </div>
+      <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
+        <label className="small">Rekrutacja do</label>
+        <input className="input" type="datetime-local" value={f.ru} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ru: e.target.value }))} />
+      </div>
+      <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
+        <label className="small">Zakończenie</label>
+        <input className="input" type="datetime-local" value={f.ea} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ea: e.target.value }))} />
+      </div>
+      {canEdit && (
+        <button className="btn btn-primary btn-sm" onClick={save} disabled={busy || !dirty}>
+          {busy ? 'Zapisywanie…' : 'Zapisz'}
+        </button>
+      )}
+    </div>
   );
 }

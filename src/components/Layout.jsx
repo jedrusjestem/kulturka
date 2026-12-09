@@ -23,25 +23,16 @@ function Brand() {
 export default function Layout() {
   const { profile, perms, counts } = useAuth();
   const loc = useLocation();
-  const [communityOn, setCommunityOn] = useState(true);
   const adminCount = counts.pendingMembers + counts.pendingAnnouncements;
 
   const main = [
     { to: '/', icon: Home, label: 'Start', end: true },
     { to: '/wazne', icon: Megaphone, label: 'Ważne', count: counts.unreadImportant },
-    ...(communityOn ? [{ to: '/spolecznosc', icon: Sparkles, label: 'Społeczność', short: 'Tablica' }] : []),
     { to: '/wydarzenia', icon: PartyPopper, label: 'Wydarzenia' },
     { to: '/spotkania', icon: CalendarDays, label: 'Spotkania' },
-    { to: '/czlonkowie', icon: Users, label: 'Członkowie' },
   ];
   const [feedback, setFeedback] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  useEffect(() => {
-    api
-      .getSettings()
-      .then((s) => setCommunityOn(s.community_enabled !== false))
-      .catch(() => {});
-  }, [loc.pathname]);
   // zamknij menu po przejściu na inną stronę
   useEffect(() => setDrawer(false), [loc.pathname]);
   useEffect(() => {
@@ -150,9 +141,6 @@ export default function Layout() {
               )}
             </Link>
           )}
-          <Link to="/czlonkowie" className="btn btn-icon" aria-label="Członkowie">
-            <Users size={19} />
-          </Link>
           <Link to="/moj-qr" className="btn btn-icon" aria-label="Mój kod QR">
             <QrCode size={19} />
           </Link>
@@ -165,7 +153,7 @@ export default function Layout() {
         </main>
 
         <nav className="bottom-nav">
-          {main.filter((n) => n.to !== '/czlonkowie').map((n) => (
+          {main.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}>
               <n.icon size={22} />
               {n.short || n.label}

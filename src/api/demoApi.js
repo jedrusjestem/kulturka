@@ -2,6 +2,7 @@
 // Służy do podglądu i testów. Po podłączeniu Supabase (plik .env) nie jest używany.
 import { currentWindow, hmacHex, parsePayload, checkinWindow, makeCheckinCode } from '../lib/qr';
 import { nameKey } from '../lib/roster';
+import { trackOpen, trackEnds, eventFinished } from '../lib/events';
 
 const KEY = 'kulturka-demo-db-v1';
 const SESSION_KEY = 'kulturka-demo-session';
@@ -369,6 +370,14 @@ function seedRoster(d) {
   });
   d.settings.community_enabled = true;
   return d;
+}
+// widoczność wydarzenia (jak w bazie, część 11)
+function eventVisible(e, u) {
+  if (isChair(u)) return true;
+  if (!isActive(u) || eventFinished(e)) return false;
+  if (trackOpen(e, 'crew') || trackOpen(e, 'staff')) return true;
+  const m = db.eventMembers.find((x) => x.event_id === e.id && x.user_id === u.id && ['applied', 'accepted'].includes(x.status));
+  return !!m && Date.now() < trackEnds(e, m.role === 'crew' ? 'crew' : 'staff');
 }
 function attachRoster(r, userId) {
   r.profile_id = userId;
@@ -1118,11 +1127,22 @@ export function createDemoApi() {
     async listEvents() {
       await delay(60);
       deny(isActive(me()));
-      return [...db.events].sort((a, b) => (a.starts_at || '').localeCompare(b.starts_at || ''));
+      return [...db.events].filter((e) => eventVisible(e, me())).sort((a, b) => (a.starts_at || '').localeCompare(b.starts_at || ''));
     },
     async getEvent(id) {
       deny(isActive(me()));
-      return db.events.find((e) => e.id === id) || null;
+      const e = db.events.find((x) => x.id === id);
+      return e && eventVisible(e, me()) ? e : null;
+    },
+    async setEventTrack(eventId, track, recruitUntil, endsAt) {
+      await delay();
+      const u = me();
+      const e = db.events.find((x) => x.id === eventId);
+      if (track === 'staff') deny(isEvAdmin(u, eventId), 'Terminy sztabu ustala koordynator główny');
+      else deny(canEv(u, eventId, 'team'), 'Terminy kadry ustala sztab wydarzenia');
+      if (recruitUntil && endsAt && endsAt < recruitUntil) throw new Error('Zakończenie nie może być przed końcem rekrutacji');
+      Object.assign(e, track === 'staff' ? { staff_recruit_until: recruitUntil, staff_ends_at: endsAt } : { crew_recruit_until: recruitUntil, crew_ends_at: endsAt });
+      save();
     },
     async saveEvent(e) {
       await delay();
@@ -1169,7 +1189,7 @@ export function createDemoApi() {
       await delay();
       const u = me();
       const e = db.events.find((x) => x.id === eventId);
-      deny(e?.recruitment_open, 'Rekrutacja do tego wydarzenia jest zamknięta');
+      deny(e && trackOpen(e, role === 'staff' ? 'staff' : 'crew'), `Rekrutacja do ${role === 'staff' ? 'sztabu' : 'kadry'} tego wydarzenia jest zamknięta`);
       deny(!db.eventMembers.some((m) => m.event_id === eventId && m.user_id === u.id), 'Już się zgłosiłeś(-aś) do tego wydarzenia');
       db.eventMembers.push({ event_id: eventId, user_id: u.id, role: role === 'staff' ? 'staff' : 'crew', status: 'applied', note: note || '', created_at: now() });
       save();

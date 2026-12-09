@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { Empty, Modal, Spinner, gear, useToast } from '../components/ui';
 import { EVENT_ROLE_LABELS, isMemberRole } from '../lib/perms';
 import { fmtDate, toLocalInput } from '../lib/format';
+import { eventFinished, recruitOpen, recruitUntil } from '../lib/events';
 
 export const EVENT_COLORS = ['#8B5CF6', '#45B0E5', '#2394D0', '#EC4899', '#F59E0B', '#10B981', '#EF4444', '#0D2436'];
 
@@ -25,8 +26,10 @@ export function EventCard({ e, membership, count }) {
         <div className="row row-wrap" style={{ gap: 6, position: 'relative' }}>
           {membership?.status === 'accepted' && <span className="badge badge-event">{EVENT_ROLE_LABELS[membership.role]}</span>}
           {membership?.status === 'applied' && <span className="badge badge-event">Zgłoszenie oczekuje</span>}
-          {e.status === 'finished' && <span className="badge badge-event">Zakończone</span>}
-          {e.status === 'active' && e.recruitment_open && !membership && <span className="badge badge-event">Rekrutacja otwarta</span>}
+          {eventFinished(e) && <span className="badge badge-event">Zakończone</span>}
+          {!eventFinished(e) && recruitOpen(e) && !membership && (
+            <span className="badge badge-event">Rekrutacja otwarta{recruitUntil(e) ? ` do ${fmtDate(recruitUntil(e))}` : ''}</span>
+          )}
         </div>
       </div>
       <div className="card-pad" style={{ paddingTop: 14 }}>
@@ -53,6 +56,7 @@ export default function Events() {
   const { perms } = useAuth();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const chair = perms.chair;
   const [form, setForm] = useState(false);
 
   const load = () =>
@@ -69,13 +73,15 @@ export default function Events() {
     const count = (id) => data.all.filter((m) => m.event_id === id && m.status === 'accepted').length;
     const decorate = (e) => ({ e, membership: my(e.id), count: count(e.id) });
     const list = data.events.map(decorate);
+    // baza zwraca tylko wydarzenia, które dana osoba może widzieć (rekrutacja trwa / jest zapisana); „Zakończone” – tylko przewodniczący
+    const active = list.filter((x) => !eventFinished(x.e));
     return {
-      mine: list.filter((x) => x.membership?.status === 'accepted' && x.e.status === 'active'),
-      applied: list.filter((x) => x.membership?.status === 'applied'),
-      open: list.filter((x) => !x.membership && x.e.status === 'active'),
-      finished: list.filter((x) => x.e.status === 'finished'),
+      mine: active.filter((x) => x.membership?.status === 'accepted'),
+      applied: active.filter((x) => x.membership?.status === 'applied'),
+      open: active.filter((x) => !x.membership),
+      finished: chair ? list.filter((x) => eventFinished(x.e)) : [],
     };
-  }, [data]);
+  }, [data, chair]);
 
   if (!groups) return <Spinner center />;
 
@@ -119,9 +125,9 @@ export default function Events() {
       />
       {groups.applied.length > 0 && <Section title="Twoje zgłoszenia" items={groups.applied} />}
       <Section
-        title="Pozostałe wydarzenia"
+        title={chair ? 'Pozostałe wydarzenia' : 'Otwarte rekrutacje'}
         items={groups.open}
-        empty={<Empty icon={Clock} title="Brak innych aktywnych wydarzeń" />}
+        empty={<Empty icon={Clock} title={chair ? 'Brak innych aktywnych wydarzeń' : 'Teraz nie ma otwartych rekrutacji'} />}
       />
       {groups.finished.length > 0 && <Section title="Zakończone" items={groups.finished} />}
 
@@ -246,7 +252,7 @@ export function EventForm({ initial, onClose, onSaved }) {
         )}
         <label className="check">
           <input type="checkbox" checked={f.recruitment_open} onChange={set('recruitment_open')} />
-          <span>Rekrutacja otwarta – członkowie mogą zgłaszać się do sztabu i kadry</span>
+          <span>Rekrutacja otwarta – członkowie mogą zgłaszać się do sztabu i kadry (terminy ustala się w zakładce „Zespół”)</span>
         </label>
       </form>
     </Modal>

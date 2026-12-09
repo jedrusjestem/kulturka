@@ -232,7 +232,7 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
     location: initial.location || '',
     description: initial.description || '',
     agenda_url: initial.agenda_url || '',
-    auto_agenda: initial.auto_agenda ?? true,
+    auto_agenda: false,
     is_general: initial.is_general ?? false,
   });
   const [busy, setBusy] = useState(false);
@@ -254,7 +254,7 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
         location: f.location.trim(),
         description: f.description.trim(),
         agenda_url: f.agenda_url.trim(),
-        auto_agenda: f.auto_agenda,
+        auto_agenda: false,
         ...(initial.event_id ? {} : { is_general: f.is_general }),
       });
       toast.success(initial.id ? 'Zapisano zmiany' : 'Dodano spotkanie');
@@ -304,17 +304,11 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
           <textarea className="textarea" rows={3} value={f.description} onChange={set('description')} />
         </div>
         <div className="field">
-          <label>Agenda (Google Docs)</label>
+          <label>Link do agendy (opcjonalnie)</label>
           <input className="input" type="url" value={f.agenda_url} onChange={set('agenda_url')}
             placeholder="https://docs.google.com/document/d/…" />
           <span className="hint">Wklej link do istniejącego dokumentu albo zostaw puste.</span>
         </div>
-        {!f.agenda_url && (
-          <label className="check">
-            <input type="checkbox" checked={f.auto_agenda} onChange={set('auto_agenda')} />
-            <span className="small">Utwórz agendę automatycznie w folderze komisji na Google Drive</span>
-          </label>
-        )}
         {!initial.event_id && (
           <label className="check">
             <input type="checkbox" checked={f.is_general} onChange={set('is_general')} />

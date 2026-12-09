@@ -293,7 +293,7 @@ export default function EditProfile() {
           </div>
         )}
 
-        {!editingOther && (
+        {false && (
           <div className="card card-pad stack">
             <h3 className="row" style={{ gap: 8 }}>
               <Bell size={18} /> Powiadomienia
