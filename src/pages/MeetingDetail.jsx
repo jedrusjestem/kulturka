@@ -138,14 +138,15 @@ export default function MeetingDetail() {
   };
 
   const exportCsv = () => {
+    // 0 = obecny, 2 = nieobecny (jak w pliku obecności zarządu)
     const rows = [['Imię i nazwisko', 'Obecność', 'Sposób']];
     people.forEach((p) => {
       const a = attMap[p.id];
-      rows.push([p.full_name, a ? (a.present ? 'obecny' : 'nieobecny') : '—', a?.method === 'qr' ? 'QR' : a?.method === 'self' ? 'kod z sali' : a ? 'ręcznie' : '']);
+      rows.push([p.full_name, a?.present ? 0 : 2, a?.method === 'qr' ? 'QR' : a?.method === 'self' ? 'kod z sali' : a ? 'ręcznie' : '']);
     });
     guestRows.forEach((r) => {
       const g = guests.find((x) => x.roster_id === r.id);
-      rows.push([r.full_name + ' (bez konta)', g ? 'obecny' : '—', g ? 'z listy, bez logowania' : '']);
+      rows.push([r.full_name + ' (bez konta)', g ? 0 : 2, g ? 'z listy, bez logowania' : '']);
     });
     downloadCsv(`obecnosc-${fmtDate(m.starts_at).replace(/\s/g, '-')}.csv`, rows);
   };
