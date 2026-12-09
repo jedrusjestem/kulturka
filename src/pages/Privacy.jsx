@@ -50,8 +50,7 @@ export default function Privacy() {
 
         <h3>Gdzie są dane</h3>
         <p>
-          Baza danych działa w usłudze Supabase, agendy i listy obecności są w Google Docs i Google Sheets na koncie komisji,
-          a e-maile wysyła Google. Raz w tygodniu powstaje kopia zapasowa na Dysku Google komisji.
+          Baza danych działa w usłudze Supabase. Zarząd może pobierać listy obecności (pliki CSV) i przechowywać je w dokumentacji komisji.
         </p>
 
         <h3>Twoje prawa</h3>

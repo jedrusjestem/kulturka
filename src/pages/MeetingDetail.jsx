@@ -269,13 +269,6 @@ export default function MeetingDetail() {
             {m.description}
           </p>
         )}
-        {m.agenda_url && (
-          <div className="row row-wrap" style={{ marginTop: 16 }}>
-            <a className="btn btn-secondary" href={m.agenda_url} target="_blank" rel="noopener noreferrer">
-              <FileText size={17} /> Agenda
-            </a>
-          </div>
-        )}
       </div>
 
       {(m.event_id ? mp.del : perms.board) && <RoleAccess meetingId={m.id} access={access} onChange={load} />}

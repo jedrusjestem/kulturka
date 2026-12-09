@@ -811,15 +811,6 @@ function EventSettings({ event, reload }) {
       </div>
       <div className="card card-pad row row-wrap" style={{ gap: 10 }}>
         <div style={{ flex: '1 1 220px' }}>
-          <h3>Rekrutacja</h3>
-          <p className="small muted">{event.recruitment_open ? 'Członkowie komisji mogą się zgłaszać.' : 'Zgłoszenia są wyłączone.'}</p>
-        </div>
-        <button className="btn btn-ghost" onClick={() => save({ recruitment_open: !event.recruitment_open }, event.recruitment_open ? 'Zamknięto rekrutację' : 'Otwarto rekrutację')}>
-          {event.recruitment_open ? <Lock size={16} /> : <Unlock size={16} />} {event.recruitment_open ? 'Zamknij' : 'Otwórz'}
-        </button>
-      </div>
-      <div className="card card-pad row row-wrap" style={{ gap: 10 }}>
-        <div style={{ flex: '1 1 220px' }}>
           <h3>Status</h3>
           <p className="small muted">{event.status === 'active' ? 'Wydarzenie jest aktywne.' : 'Wydarzenie jest zakończone (tylko do odczytu w archiwum).'}</p>
         </div>
@@ -1099,40 +1090,40 @@ function recruitInfo(e) {
   return parts.length ? ` Rekrutacja: ${parts.join(', ')}.` : '';
 }
 
-/** Terminy rekrutacji i zakończenia: kadra (ustala sztab / rola z uprawnieniem do zespołu), sztab (ustala koordynator główny) */
+/** Rekrutacja i terminy: kadra (prowadzi sztab / rola z uprawnieniem do zespołu), sztab (prowadzi koordynator główny) */
 function TrackDates({ event, ep, reload }) {
-  const rows = [
-    ['crew', 'Kadra', event.crew_recruit_until, event.crew_ends_at, ep.team, 'ustala sztab'],
-    ['staff', 'Sztab', event.staff_recruit_until, event.staff_ends_at, ep.admin, 'ustala koordynator główny'],
-  ];
   return (
     <div className="card card-pad stack" style={{ marginBottom: 16, gap: 12 }}>
       <div>
-        <h3>Terminy rekrutacji i zakończenia</h3>
+        <h3>Rekrutacja i terminy</h3>
         <p className="small muted" style={{ margin: 0 }}>
-          Po końcu rekrutacji wydarzenie znika osobom, które się nie zgłosiły. Zgłoszeni widzą je do zakończenia swojej części, a po zakończeniu
-          wszystkiego wydarzenie trafia do „Zakończone” (widzi je tylko przewodniczący). Puste pole = bez terminu.
+          Otwarta rekrutacja jest widoczna dla wszystkich członków w „Ważne”. Po jej zamknięciu wydarzenie widzą już tylko osoby, które biorą w nim
+          udział. Po zakończeniu wydarzenie trafia do „Zakończone” – widzą je tylko przewodniczący i administrator. Puste daty = bez terminu.
         </p>
       </div>
-      {rows.map(([track, label, ru, ea, can, who]) => (
-        <TrackRow key={track} event={event} track={track} label={label} recruitUntil={ru} endsAt={ea} canEdit={can} who={who} reload={reload} />
-      ))}
+      <TrackRow event={event} track="staff" label="Sztab" canEdit={ep.admin} who="prowadzi koordynator główny" reload={reload}
+        open={event.staff_recruit_open ?? event.recruitment_open} recruitUntil={event.staff_recruit_until} endsAt={event.staff_ends_at} />
+      <TrackRow event={event} track="crew" label="Kadra" canEdit={ep.team} who="prowadzi sztab" reload={reload}
+        open={event.crew_recruit_open ?? event.recruitment_open} recruitUntil={event.crew_recruit_until} endsAt={event.crew_ends_at} />
     </div>
   );
 }
 
-function TrackRow({ event, track, label, recruitUntil, endsAt, canEdit, who, reload }) {
+function TrackRow({ event, track, label, open, recruitUntil, endsAt, canEdit, who, reload }) {
   const toast = useToast();
-  const [f, setF] = useState({ ru: toLocalInput(recruitUntil), ea: toLocalInput(endsAt) });
+  const init = () => ({ open: !!open, ru: toLocalInput(recruitUntil), ea: toLocalInput(endsAt) });
+  const [f, setF] = useState(init);
+  useEffect(() => setF(init()), [open, recruitUntil, endsAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
-  const dirty = f.ru !== toLocalInput(recruitUntil) || f.ea !== toLocalInput(endsAt);
+  const dirty = f.open !== !!open || f.ru !== toLocalInput(recruitUntil) || f.ea !== toLocalInput(endsAt);
   const iso = (v) => (v ? new Date(v).toISOString() : null);
-  const save = async () => {
-    if (f.ru && f.ea && f.ea < f.ru) return toast.error('Zakończenie nie może być przed końcem rekrutacji');
+  const save = async (patch = {}) => {
+    const v = { ...f, ...patch };
+    if (v.ru && v.ea && v.ea < v.ru) return toast.error('Zakończenie nie może być przed końcem rekrutacji');
     setBusy(true);
     try {
-      await api.setEventTrack(event.id, track, iso(f.ru), iso(f.ea));
-      toast.success(`Zapisano terminy: ${label.toLowerCase()}`);
+      await api.setEventTrack(event.id, track, v.open, iso(v.ru), iso(v.ea));
+      toast.success(patch.open === true ? `Otwarto rekrutację: ${label.toLowerCase()}` : patch.open === false ? `Zamknięto rekrutację: ${label.toLowerCase()}` : 'Zapisano');
       reload();
     } catch (e) {
       toast.error(e);
@@ -1140,27 +1131,41 @@ function TrackRow({ event, track, label, recruitUntil, endsAt, canEdit, who, rel
       setBusy(false);
     }
   };
+  const live = trackOpen(event, track);
   return (
-    <div className="row row-wrap" style={{ gap: 12, alignItems: 'flex-end', paddingTop: 12, borderTop: '1px solid var(--gray-100)' }}>
-      <div style={{ flex: '1 1 140px' }}>
-        <b>{label}</b>
-        <div className="tiny muted">
-          {trackOpen(event, track) ? 'rekrutacja trwa' : 'rekrutacja zamknięta'} · {who}
+    <div className="stack" style={{ gap: 10, paddingTop: 12, borderTop: '1px solid var(--gray-100)' }}>
+      <div className="row row-wrap" style={{ gap: 10 }}>
+        <div style={{ flex: '1 1 180px' }}>
+          <b>{label}</b>{' '}
+          <span className={`badge ${live ? 'badge-success' : ''}`}>{live ? 'rekrutacja trwa' : 'rekrutacja zamknięta'}</span>
+          <div className="tiny muted">{who}</div>
         </div>
+        {canEdit &&
+          (open ? (
+            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => save({ open: false })}>
+              <Lock size={15} /> Zamknij rekrutację
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => save({ open: true })}>
+              <Unlock size={15} /> Otwórz rekrutację
+            </button>
+          ))}
       </div>
-      <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
-        <label className="small">Rekrutacja do</label>
-        <input className="input" type="datetime-local" value={f.ru} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ru: e.target.value }))} />
+      <div className="row row-wrap" style={{ gap: 12, alignItems: 'flex-end' }}>
+        <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
+          <label className="small">Rekrutacja do (automatyczne zamknięcie)</label>
+          <input className="input" type="datetime-local" value={f.ru} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ru: e.target.value }))} />
+        </div>
+        <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
+          <label className="small">Zakończenie udziału</label>
+          <input className="input" type="datetime-local" value={f.ea} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ea: e.target.value }))} />
+        </div>
+        {canEdit && (
+          <button className="btn btn-secondary btn-sm" onClick={() => save()} disabled={busy || !dirty}>
+            {busy ? 'Zapisywanie…' : 'Zapisz terminy'}
+          </button>
+        )}
       </div>
-      <div className="field" style={{ flex: '1 1 190px', margin: 0 }}>
-        <label className="small">Zakończenie</label>
-        <input className="input" type="datetime-local" value={f.ea} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, ea: e.target.value }))} />
-      </div>
-      {canEdit && (
-        <button className="btn btn-primary btn-sm" onClick={save} disabled={busy || !dirty}>
-          {busy ? 'Zapisywanie…' : 'Zapisz'}
-        </button>
-      )}
     </div>
   );
 }

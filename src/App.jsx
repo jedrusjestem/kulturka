@@ -19,7 +19,6 @@ import Events from './pages/Events';
 import EventDetail from './pages/EventDetail';
 import Cases from './pages/Cases';
 import PrivateInfoOnboarding, { privateComplete } from './pages/PrivateInfo';
-import Community from './pages/Community';
 import SelfCheckIn from './pages/SelfCheckIn';
 import GuestCheckIn from './pages/GuestCheckIn';
 import Privacy from './pages/Privacy';
@@ -69,7 +68,6 @@ function Gate() {
         <Route path="wydarzenia" element={<Events />} />
         <Route path="wydarzenia/:id" element={<EventDetail />} />
         <Route path="sprawy" element={<Cases />} />
-        <Route path="spolecznosc" element={<Community />} />
         <Route path="obecnosc/:mid/:w/:code" element={<SelfCheckIn />} />
         <Route path="prywatnosc" element={<Privacy />} />
         <Route path="u/:id" element={<Profile />} />

@@ -23,7 +23,7 @@ function AuthShell({ children }) {
           </div>
           <div style={{ position: 'relative' }}>
             <h1>Komisja Kultury i&nbsp;Projektów</h1>
-            <p>Jedno miejsce dla członków komisji: ogłoszenia, spotkania, agendy i obecność – na komputerze i w telefonie.</p>
+            <p>Jedno miejsce dla członków komisji: ogłoszenia, wydarzenia, spotkania i obecność – na komputerze i w telefonie.</p>
             <div className="auth-features">
               <span>
                 <Megaphone size={16} /> Ważne ogłoszenia

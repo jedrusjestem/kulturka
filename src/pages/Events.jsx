@@ -155,7 +155,7 @@ export function EventForm({ initial, onClose, onSaved }) {
     starts_at: toLocalInput(initial?.starts_at),
     ends_at: toLocalInput(initial?.ends_at),
     color: initial?.color || EVENT_COLORS[0],
-    recruitment_open: initial?.recruitment_open ?? true,
+    staff_recruit_open: initial ? (initial.staff_recruit_open ?? initial.recruitment_open) : true,
     coordinator: '',
   });
   const [busy, setBusy] = useState(false);
@@ -178,7 +178,7 @@ export function EventForm({ initial, onClose, onSaved }) {
         starts_at: f.starts_at ? new Date(f.starts_at).toISOString() : null,
         ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null,
         color: f.color,
-        recruitment_open: f.recruitment_open,
+        ...(initial ? {} : { staff_recruit_open: f.staff_recruit_open }),
       });
       if (!initial && f.coordinator) await api.addEventMember(ev.id, f.coordinator, 'coordinator');
       toast.success(initial ? 'Zapisano zmiany' : 'Utworzono wydarzenie');
@@ -251,8 +251,10 @@ export function EventForm({ initial, onClose, onSaved }) {
           </div>
         )}
         <label className="check">
-          <input type="checkbox" checked={f.recruitment_open} onChange={set('recruitment_open')} />
-          <span>Rekrutacja otwarta – członkowie mogą zgłaszać się do sztabu i kadry (terminy ustala się w zakładce „Zespół”)</span>
+          <input type="checkbox" checked={f.staff_recruit_open} onChange={set('staff_recruit_open')} disabled={!!initial} />
+          <span>
+            Od razu otwórz rekrutację do sztabu (widoczna dla wszystkich w „Ważne”). Rekrutację do kadry otwiera później sztab – w zakładce „Zespół”.
+          </span>
         </label>
       </form>
     </Modal>

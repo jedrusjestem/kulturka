@@ -12,7 +12,6 @@ import { profileUrl } from '../lib/qr';
 import { fmtDate } from '../lib/format';
 import FeedbackModal from '../components/FeedbackModal';
 import { coverBg } from './EditProfile';
-import { Feed } from './Community';
 import { filledSocials, socialHref, socialLabel } from '../lib/socials';
 
 export default function Profile() {
@@ -23,14 +22,12 @@ export default function Profile() {
   const [priv, setPriv] = useState(null);
   const [stats, setStats] = useState(null);
   const [qr, setQr] = useState('');
-  const [tab, setTab] = useState('posts');
   const [feedback, setFeedback] = useState(false);
   const isMe = id === me.id;
 
   useEffect(() => {
     setP(undefined);
     setPriv(null);
-    setTab('posts');
     (isMe ? api.getMyProfile() : api.getProfile(id)).then(setP).catch(() => setP(null));
     if (isMe) api.getMyPrivate().then(setPriv).catch(() => {});
     else if (perms.board) api.listPrivate().then((m) => setPriv(m[id] || null)).catch(() => {});
@@ -180,18 +177,7 @@ export default function Profile() {
         </div>
       )}
 
-      <div className="tabs" style={{ marginBottom: 14 }}>
-        <button className={`tab ${tab === 'posts' ? 'active' : ''}`} onClick={() => setTab('posts')}>
-          <Sparkles size={15} /> Posty
-        </button>
-        <button className={`tab ${tab === 'info' ? 'active' : ''}`} onClick={() => setTab('info')}>
-          <Info size={15} /> Informacje
-        </button>
-      </div>
-
-      {tab === 'posts' ? (
-        <Feed authorId={p.id} composer={isMe} />
-      ) : (
+      {(
         <div className="grid grid-2">
           <div className="card card-pad">
             <h3 style={{ marginBottom: 6 }}>Informacje</h3>

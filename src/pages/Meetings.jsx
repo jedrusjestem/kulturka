@@ -49,7 +49,7 @@ export default function Meetings() {
       <div className="page-head">
         <div>
           <h1>Spotkania</h1>
-          <p>Kalendarz spotkań, agendy i listy obecności.</p>
+          <p>Kalendarz spotkań i listy obecności.</p>
         </div>
         <div className="row">
           <div className="tabs">
@@ -204,11 +204,6 @@ export function MeetingList({ items }) {
                   <MapPin size={13} /> {m.location}
                 </span>
               )}
-              {m.agenda_url && (
-                <span className="row" style={{ gap: 4, color: 'var(--sky-700)' }}>
-                  <FileText size={13} /> Agenda
-                </span>
-              )}
               {m.event_id && (
                 <span className="row" style={{ gap: 4, color: 'var(--navy-600)' }}>
                   <PartyPopper size={13} /> Wydarzenie
@@ -231,7 +226,6 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
     ends_at: toLocalInput(initial.ends_at || (initial.starts_at && new Date(new Date(initial.starts_at).getTime() + 90 * 60e3))),
     location: initial.location || '',
     description: initial.description || '',
-    agenda_url: initial.agenda_url || '',
     auto_agenda: false,
     is_general: initial.is_general ?? false,
   });
@@ -240,8 +234,6 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (f.agenda_url && !/^https:\/\/(docs|drive)\.google\.com\//.test(f.agenda_url.trim()))
-      return toast.error('Link do agendy powinien prowadzić do Google Docs / Drive');
     if (f.ends_at && f.ends_at < f.starts_at) return toast.error('Koniec spotkania nie może być przed początkiem');
     setBusy(true);
     try {
@@ -253,7 +245,6 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
         ends_at: f.ends_at ? new Date(f.ends_at).toISOString() : null,
         location: f.location.trim(),
         description: f.description.trim(),
-        agenda_url: f.agenda_url.trim(),
         auto_agenda: false,
         ...(initial.event_id ? {} : { is_general: f.is_general }),
       });
@@ -302,12 +293,6 @@ export function MeetingForm({ initial = {}, onClose, onSaved }) {
         <div className="field">
           <label>Opis</label>
           <textarea className="textarea" rows={3} value={f.description} onChange={set('description')} />
-        </div>
-        <div className="field">
-          <label>Link do agendy (opcjonalnie)</label>
-          <input className="input" type="url" value={f.agenda_url} onChange={set('agenda_url')}
-            placeholder="https://docs.google.com/document/d/…" />
-          <span className="hint">Wklej link do istniejącego dokumentu albo zostaw puste.</span>
         </div>
         {!initial.event_id && (
           <label className="check">

@@ -5,7 +5,9 @@ export function trackEnds(e, track) {
   return t(track === 'staff' ? e.staff_ends_at : e.crew_ends_at) !== Infinity ? t(track === 'staff' ? e.staff_ends_at : e.crew_ends_at) : t(e.ends_at);
 }
 export function trackOpen(e, track, now = Date.now()) {
-  if (e.status !== 'active' || !e.recruitment_open) return false;
+  // osobne przełączniki rekrutacji (część 13); starsza baza – wspólne „recruitment_open”
+  const flag = track === 'staff' ? (e.staff_recruit_open ?? e.recruitment_open) : (e.crew_recruit_open ?? e.recruitment_open);
+  if (e.status !== 'active' || !flag) return false;
   return now < t(track === 'staff' ? e.staff_recruit_until : e.crew_recruit_until) && now < trackEnds(e, track);
 }
 export const recruitOpen = (e, now) => trackOpen(e, 'crew', now) || trackOpen(e, 'staff', now);

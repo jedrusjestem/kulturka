@@ -250,6 +250,8 @@ function seedEvents(db) {
     ends_at: dayAt(22, 4).toISOString(),
     color: '#8B5CF6',
     recruitment_open: true,
+    staff_recruit_open: true,
+    crew_recruit_open: true,
     status: 'active',
     created_by: anna.id,
     created_at: now(),
@@ -263,6 +265,8 @@ function seedEvents(db) {
     ends_at: dayAt(60, 23).toISOString(),
     color: '#F59E0B',
     recruitment_open: true,
+    staff_recruit_open: true,
+    crew_recruit_open: true,
     status: 'active',
     created_by: anna.id,
     created_at: now(),
@@ -1144,14 +1148,16 @@ export function createDemoApi() {
       const e = db.events.find((x) => x.id === id);
       return e && eventVisible(e, me()) ? e : null;
     },
-    async setEventTrack(eventId, track, recruitUntil, endsAt) {
+    async setEventTrack(eventId, track, open, recruitUntil, endsAt) {
       await delay();
       const u = me();
       const e = db.events.find((x) => x.id === eventId);
-      if (track === 'staff') deny(isEvAdmin(u, eventId), 'Terminy sztabu ustala koordynator główny');
-      else deny(canEv(u, eventId, 'team'), 'Terminy kadry ustala sztab wydarzenia');
+      if (track === 'staff') deny(isEvAdmin(u, eventId), 'Rekrutację do sztabu prowadzi koordynator główny');
+      else deny(canEv(u, eventId, 'team'), 'Rekrutację do kadry prowadzi sztab wydarzenia');
       if (recruitUntil && endsAt && endsAt < recruitUntil) throw new Error('Zakończenie nie może być przed końcem rekrutacji');
-      Object.assign(e, track === 'staff' ? { staff_recruit_until: recruitUntil, staff_ends_at: endsAt } : { crew_recruit_until: recruitUntil, crew_ends_at: endsAt });
+      Object.assign(e, track === 'staff'
+        ? { staff_recruit_open: !!open, staff_recruit_until: recruitUntil, staff_ends_at: endsAt }
+        : { crew_recruit_open: !!open, crew_recruit_until: recruitUntil, crew_ends_at: endsAt });
       save();
     },
     async saveEvent(e) {
@@ -1165,7 +1171,7 @@ export function createDemoApi() {
         return x;
       }
       deny(isChair(u), 'Wydarzenia tworzy przewodniczący');
-      const x = { color: '#45B0E5', recruitment_open: true, status: 'active', ...e, id: uuid(), created_by: u.id, created_at: now() };
+      const x = { color: '#45B0E5', recruitment_open: true, staff_recruit_open: true, crew_recruit_open: false, status: 'active', ...e, id: uuid(), created_by: u.id, created_at: now() };
       db.events.push(x);
       save();
       return x;
