@@ -50,6 +50,8 @@ export default function EditProfile() {
   const [tag, setTag] = useState('');
   const [busy, setBusy] = useState(false);
   const [pw, setPw] = useState('');
+  const [fromRoster, setFromRoster] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     (editingOther ? api.getProfile(otherId) : api.getMyProfile()).then((p) => {
@@ -60,6 +62,10 @@ export default function EditProfile() {
       if (!socials.website && p.website) socials.website = p.website;
       setF({ ...p, socials, privacy: { ...PRIV_DEFAULT, ...(p.privacy || {}) }, interests: p.interests || [] });
     });
+    api
+      .listRoster()
+      .then((ro) => setFromRoster(ro.some((r) => r.profile_id === (editingOther ? otherId : me.id))))
+      .catch(() => {});
     if (!editingOther) api.getMyPrivate().then((x) => setPriv({ phone: '', student_id: '', birth_date: '', emergency_contact: '', info: '', ...(x || {}) }));
   }, [editingOther, otherId]);
 
@@ -69,14 +75,21 @@ export default function EditProfile() {
 
   const onFile = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // ten sam plik można wybrać ponownie
     if (!file) return;
+    setUploading(true);
     try {
       const blob = await resizeImage(file);
       const url = await api.uploadAvatar(blob);
+      // zapisujemy od razu – bez czekania na „Zapisz”
+      const updated = await api.updateProfile(f.id, { avatar_url: url });
       setF((x) => ({ ...x, avatar_url: url }));
-      toast('Zdjęcie dodane – pamiętaj o zapisaniu');
+      if (!editingOther) setProfile(updated);
+      toast.success('Zdjęcie zapisane');
     } catch (err) {
       toast.error(err);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -142,7 +155,7 @@ export default function EditProfile() {
                 <div style={{ borderRadius: '50%', boxShadow: '0 0 0 5px #fff' }}>
                   <Avatar profile={f} size={92} />
                 </div>
-                <button type="button" className="btn btn-primary btn-icon" onClick={() => fileRef.current?.click()}
+                <button type="button" className="btn btn-primary btn-icon" disabled={uploading} onClick={() => fileRef.current?.click()}
                   style={{ position: 'absolute', right: -4, bottom: -4, borderRadius: '50%', width: 36, height: 36 }} aria-label="Zmień zdjęcie">
                   <Camera size={16} />
                 </button>
@@ -157,7 +170,8 @@ export default function EditProfile() {
             <div className="stack" style={{ marginTop: 16 }}>
               <div className="field">
                 <label>Imię i nazwisko</label>
-                <input className="input" value={f.full_name} onChange={set('full_name')} required maxLength={80} />
+                <input className="input" value={f.full_name} onChange={set('full_name')} required maxLength={80} disabled={fromRoster} />
+                {fromRoster && <span className="hint">Imię i nazwisko pochodzi z listy członków – zmienia je zarząd w Panelu zarządu → Lista członków.</span>}
               </div>
               <div className="field">
                 <label>Krótki opis pod imieniem</label>

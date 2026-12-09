@@ -381,6 +381,8 @@ function eventVisible(e, u) {
 }
 function attachRoster(r, userId) {
   r.profile_id = userId;
+  const u = db.users.find((x) => x.id === userId);
+  if (u) u.full_name = r.full_name;
   (db.guestAttendance || [])
     .filter((g) => g.roster_id === r.id)
     .forEach((g) => {
@@ -654,6 +656,9 @@ export function createDemoApi() {
       deny(target && (u.id === id || isBoard(u)));
       const clean = { ...patch };
       ['id', 'email', 'phone', 'created_at', 'approved_by', 'approved_at', 'role', 'consent_at', 'assignments', 'full_access'].forEach((k) => delete clean[k]);
+      // konto z listy członków: nazwa zawsze z listy
+      const r = (db.roster || []).find((x) => x.profile_id === id);
+      if (r) clean.full_name = r.full_name;
       Object.assign(target, clean, { updated_at: now() });
       save();
       return withAssignments(target);
@@ -1052,7 +1057,12 @@ export function createDemoApi() {
     },
     async saveRosterEntry({ id, ...rest }) {
       deny(isBoard(me()));
-      if (id) Object.assign(db.roster.find((r) => r.id === id) || {}, rest);
+      if (id) {
+        const r = db.roster.find((x) => x.id === id) || {};
+        Object.assign(r, rest);
+        const u = r.profile_id && db.users.find((x) => x.id === r.profile_id);
+        if (u) u.full_name = r.full_name;
+      }
       else db.roster.push({ id: uuid(), badge_stary: false, badge_e: false, profile_id: null, created_at: now(), ...rest });
       save();
     },

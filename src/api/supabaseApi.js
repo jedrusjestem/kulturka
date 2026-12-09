@@ -109,7 +109,7 @@ export function createSupabaseApi(url, anonKey) {
     async uploadAvatar(blob) {
       const id = await uid();
       const path = `${id}/avatar-${Date.now()}.jpg`;
-      check(await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: true }));
+      check(await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' }));
       return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
     },
     async getMyQrSecret() {
