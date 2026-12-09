@@ -359,10 +359,10 @@ function seedRoster(d) {
   ];
   const mail = (n) => nameKey(n).replace(' ', '.') + '@example.com';
   d.roster = names.map(([full_name, badge_stary, badge_e], i) => ({
-    id: uuid(), full_name, badge_stary, badge_e, profile_id: null, created_at: now(), email: mail(full_name), student_id: String(280100 + i),
+    id: uuid(), full_name, badge_stary, badge_e, profile_id: null, created_at: now(), email: mail(full_name), student_id: String(280100 + i), lp: i + 2,
   }));
   const zofia = d.users.find((u) => u.full_name === 'Zofia Wiśniewska');
-  if (zofia) d.roster.push({ id: uuid(), full_name: zofia.full_name, badge_stary: false, badge_e: true, profile_id: zofia.id, created_at: now() });
+  if (zofia) d.roster.push({ id: uuid(), full_name: zofia.full_name, badge_stary: false, badge_e: true, profile_id: zofia.id, created_at: now(), lp: 1 });
   d.guestAttendance = [];
   d.meetings.forEach((m) => {
     if (m.title === 'Spotkanie komisji') m.is_general = true;

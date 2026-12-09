@@ -28,8 +28,8 @@ export default function RosterAdmin({ people, reload }) {
     const words = nameKey(q).split(' ').filter(Boolean);
     return roster
       .filter((r) => (filter === 'nolink' ? !r.profile_id : filter === 'linked' ? !!r.profile_id : true))
-      .filter((r) => words.every((w) => nameKey([r.full_name, byId[r.profile_id]?.full_name, r.email, r.student_id].filter(Boolean).join(' ')).includes(w)))
-      .sort((a, b) => bySurname(a.full_name, b.full_name));
+      .filter((r) => words.every((w) => nameKey([r.full_name, byId[r.profile_id]?.full_name, r.email, r.student_id, r.lp && `lp${r.lp}`].filter(Boolean).join(' ')).includes(w)))
+      .sort((a, b) => (a.lp || 1e9) - (b.lp || 1e9) || bySurname(a.full_name, b.full_name));
   }, [roster, q, filter, byId]);
 
   if (!roster) return <Spinner center />;
@@ -101,6 +101,9 @@ export default function RosterAdmin({ people, reload }) {
             <div key={r.id} className="list-item roster-row">
               <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                 <b className="small" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="muted" style={{ minWidth: 26, fontWeight: 500 }} title="Lp. w pliku obecności">
+                    {r.lp ? `${r.lp}.` : '–'}
+                  </span>
                   {r.full_name}
                   <MemberBadges name={r.full_name} stary={r.badge_stary} e={r.badge_e} />
                 </b>
@@ -215,7 +218,9 @@ function AddModal({ existing, onClose, onDone }) {
     if (!fresh.length) return toast.error('Brak nowych osób do dodania');
     setBusy(true);
     try {
-      await api.addRosterNames(fresh.map((n) => ({ ...n, badge_stary: stary, badge_e: e })));
+      // nowe osoby dostają kolejne numery Lp. (dopisywane na końcu pliku obecności)
+      let next = Math.max(0, ...existing.map((r) => r.lp || 0));
+      await api.addRosterNames(fresh.map((n) => ({ ...n, badge_stary: stary, badge_e: e, lp: ++next })));
       toast.success(`Dodano ${fresh.length} ${fresh.length === 1 ? 'osobę' : 'osób'}`);
       onDone();
     } catch (err) {
@@ -246,7 +251,7 @@ function AddModal({ existing, onClose, onDone }) {
             placeholder={'Anna Kowalska; anna@gmail.com; 280123\nJan Nowak'} autoFocus />
           <span className="hint">
             {names.length - fresh.length > 0 ? `${names.length - fresh.length} już jest na liście – zostaną pominięte. ` : ''}Bez pseudonimów, tak jak
-            w dokumentach. E-mail i indeks są opcjonalne – z adresem z listy rejestracja przypisze konto automatycznie.
+            w dokumentach. Nowe osoby dostaną kolejne numery Lp. (na końcu pliku obecności). E-mail i indeks są opcjonalne – z adresem z listy rejestracja przypisze konto automatycznie.
           </span>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -265,7 +270,7 @@ function AddModal({ existing, onClose, onDone }) {
 
 function EditModal({ entry, existing, onClose, onDone }) {
   const toast = useToast();
-  const [f, setF] = useState({ full_name: entry.full_name, email: entry.email || '', student_id: entry.student_id || '' });
+  const [f, setF] = useState({ full_name: entry.full_name, email: entry.email || '', student_id: entry.student_id || '', lp: entry.lp || '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async (ev) => {
@@ -276,9 +281,13 @@ function EditModal({ entry, existing, onClose, onDone }) {
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast.error('Niepoprawny adres e-mail');
     if (existing.some((r) => r.id !== entry.id && nameKey(r.full_name) === nameKey(full_name))) return toast.error('Ta osoba już jest na liście');
     if (email && existing.some((r) => r.id !== entry.id && (r.email || '').toLowerCase() === email)) return toast.error('Ten e-mail ma już inna osoba z listy');
+    const lp = f.lp === '' ? null : Number(f.lp);
+    if (lp !== null && (!Number.isInteger(lp) || lp < 1)) return toast.error('Lp. musi być dodatnią liczbą całkowitą');
+    const taken = lp && existing.find((r) => r.id !== entry.id && r.lp === lp);
+    if (taken) return toast.error(`Lp. ${lp} ma już ${taken.full_name}`);
     setBusy(true);
     try {
-      await api.saveRosterEntry({ id: entry.id, full_name, email, student_id: f.student_id.trim() });
+      await api.saveRosterEntry({ id: entry.id, full_name, lp, email, student_id: f.student_id.trim() });
       toast.success('Zapisano');
       onDone();
     } catch (err) {
@@ -298,9 +307,16 @@ function EditModal({ entry, existing, onClose, onDone }) {
           <input className="input" type="email" value={f.email} onChange={set('email')} placeholder="adres z formularza" />
           <span className="hint">Rejestracja tym adresem od razu przypisze konto do tej osoby.</span>
         </div>
-        <div className="field">
-          <label>Numer indeksu</label>
-          <input className="input" value={f.student_id} onChange={set('student_id')} maxLength={20} inputMode="numeric" />
+        <div className="grid grid-2" style={{ gap: 12 }}>
+          <div className="field">
+            <label>Numer indeksu</label>
+            <input className="input" value={f.student_id} onChange={set('student_id')} maxLength={20} inputMode="numeric" />
+          </div>
+          <div className="field">
+            <label>Lp. w pliku obecności</label>
+            <input className="input" type="number" min={1} value={f.lp} onChange={set('lp')} placeholder="brak" />
+            <span className="hint">Numer wiersza z kolumny „Lp.” – według niego układa się eksport 0/2.</span>
+          </div>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Anuluj</button>

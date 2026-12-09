@@ -5,11 +5,12 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { Avatar, Empty, Spinner, hexA, useConfirm, useToast } from '../components/ui';
+import { Avatar, Empty, Modal, Spinner, hexA, useConfirm, useToast } from '../components/ui';
 import { MeetingForm } from './Meetings';
 import { DateChip } from './Home';
 import { fmtDate, fmtTime, fmtWeekday, normalize, relTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
+import { FileSpreadsheet, Copy } from 'lucide-react';
 import { isMemberRole, meetingPerms } from '../lib/perms';
 import { CheckInDisplay, ScanRoomCode } from '../components/CheckIn';
 import { QrCode, Globe2 } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function MeetingDetail() {
   const [scanRoom, setScanRoom] = useState(false);
   const [roster, setRoster] = useState([]);
   const [guests, setGuests] = useState([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -136,14 +138,14 @@ export default function MeetingDetail() {
   };
 
   const exportCsv = () => {
-    const rows = [['Imię i nazwisko', 'Obecność', 'Sposób', 'Godzina']];
+    const rows = [['Imię i nazwisko', 'Obecność', 'Sposób']];
     people.forEach((p) => {
       const a = attMap[p.id];
-      rows.push([p.full_name, a ? (a.present ? 'obecny' : 'nieobecny') : '—', a?.method === 'qr' ? 'QR' : a?.method === 'self' ? 'kod z sali' : a ? 'ręcznie' : '', a ? fmtTime(a.marked_at) : '']);
+      rows.push([p.full_name, a ? (a.present ? 'obecny' : 'nieobecny') : '—', a?.method === 'qr' ? 'QR' : a?.method === 'self' ? 'kod z sali' : a ? 'ręcznie' : '']);
     });
     guestRows.forEach((r) => {
       const g = guests.find((x) => x.roster_id === r.id);
-      rows.push([r.full_name + ' (bez konta)', g ? 'obecny' : '—', g ? 'z listy, bez logowania' : '', g?.marked_at ? fmtTime(g.marked_at) : '']);
+      rows.push([r.full_name + ' (bez konta)', g ? 'obecny' : '—', g ? 'z listy, bez logowania' : '']);
     });
     downloadCsv(`obecnosc-${fmtDate(m.starts_at).replace(/\s/g, '-')}.csv`, rows);
   };
@@ -323,6 +325,11 @@ export default function MeetingDetail() {
               <button className="btn btn-ghost btn-sm" onClick={exportCsv}>
                 <Download size={15} /> CSV
               </button>
+              {!m.event_id && (
+                <button className="btn btn-ghost btn-sm" onClick={() => setSheetOpen(true)} title="Kolumna 0/2 do głównego pliku obecności">
+                  <FileSpreadsheet size={15} /> Do pliku obecności
+                </button>
+              )}
               <button className="btn btn-secondary btn-sm" onClick={() => setRoomCode(true)}>
                 <QrCode size={16} /> Kod na salę
               </button>
@@ -398,6 +405,15 @@ export default function MeetingDetail() {
         </div>
       )}
 
+      {sheetOpen && (
+        <AttendanceSheetModal
+          meeting={m}
+          roster={roster}
+          isPresent={(r) => (r.profile_id ? !!attMap[r.profile_id]?.present : guestSet.has(r.id))}
+          extra={people.filter((p) => attMap[p.id]?.present && !rosterByProfile[p.id]?.lp).map((p) => p.full_name)}
+          onClose={() => setSheetOpen(false)}
+        />
+      )}
       {roomCode && (
         <CheckInDisplay
           meeting={m}
@@ -518,5 +534,104 @@ function RoleAccess({ meetingId, access, onChange }) {
         )
       )}
     </div>
+  );
+}
+
+/**
+ * Eksport do głównego pliku obecności zarządu: wiersze w kolejności Lp. z listy członków,
+ * 0 = obecny, 2 = nieobecny (1 = usprawiedliwiony wpisuje zarząd ręcznie w pliku).
+ */
+function AttendanceSheetModal({ meeting, roster, isPresent, extra, onClose }) {
+  const toast = useToast();
+  const d = new Date(meeting.starts_at);
+  const day = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  const byLp = new Map(roster.filter((r) => r.lp).map((r) => [r.lp, r]));
+  const maxLp = Math.max(0, ...byLp.keys());
+  const lines = Array.from({ length: maxLp }, (_, i) => {
+    const r = byLp.get(i + 1);
+    return { lp: i + 1, name: r?.full_name || '', value: r ? (isPresent(r) ? 0 : 2) : '' };
+  });
+  const present = lines.filter((l) => l.value === 0).length;
+  const absent = lines.filter((l) => l.value === 2).length;
+  const gaps = lines.filter((l) => l.value === '').map((l) => l.lp);
+  const noLp = roster.filter((r) => !r.lp);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(lines.map((l) => l.value).join('\n'));
+      toast.success(`Skopiowano ${lines.length} wierszy – wklej w komórkę z wierszem Lp. 1 w kolumnie ${day}`);
+    } catch {
+      toast.error('Nie udało się skopiować – pobierz plik CSV');
+    }
+  };
+  const download = () => {
+    const rows = [['Lp.', 'Imię i Nazwisko', day], ...lines.map((l) => [l.lp, l.name, l.value])];
+    downloadCsv(`obecnosc-${day}.csv`, rows);
+  };
+
+  return (
+    <Modal title={`Do pliku obecności – ${day}`} onClose={onClose} width={560}>
+      <div className="stack">
+        {maxLp === 0 ? (
+          <div className="alert alert-danger small">
+            Nikt na liście członków nie ma numeru Lp. Ustaw numery w Panelu zarządu → Lista członków (✏️), zgodnie z kolumną „Lp.” w pliku obecności.
+          </div>
+        ) : (
+          <>
+            <p className="small muted" style={{ margin: 0 }}>
+              Kolejność wierszy jak w kolumnie „Lp.” pliku obecności: <b>0</b> – obecny, <b>2</b> – nieobecny. Kliknij „Kopiuj kolumnę” i wklej (Ctrl+V)
+              w komórkę osoby z Lp. 1 w kolumnie z datą spotkania. Usprawiedliwienia (1) popraw ręcznie w pliku.
+            </p>
+            <div className="row row-wrap" style={{ gap: 8 }}>
+              <span className="badge badge-success">obecni: {present}</span>
+              <span className="badge">nieobecni: {absent}</span>
+            </div>
+            {gaps.length > 0 && (
+              <div className="alert small">
+                Brak osoby z numerem Lp. {gaps.join(', ')} – te wiersze zostaną puste (nic nie nadpiszą w pliku).
+              </div>
+            )}
+            {(extra.length > 0 || noLp.length > 0) && (
+              <div className="alert small">
+                {extra.length > 0 && (
+                  <div>
+                    Obecni, ale bez numeru Lp. (nie trafią do kolumny – dopisz ręcznie): <b>{extra.join(', ')}</b>
+                  </div>
+                )}
+                {noLp.length > 0 && (
+                  <div>
+                    Na liście bez numeru Lp.: {noLp.map((r) => r.full_name + (isPresent(r) ? ' (obecny/a)' : '')).join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="card" style={{ maxHeight: 280, overflow: 'auto', fontSize: 13 }}>
+              <table className="sheet-table">
+                <thead>
+                  <tr><th>Lp.</th><th>Imię i Nazwisko</th><th>{day}</th></tr>
+                </thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.lp} className={l.value === 0 ? 'on' : ''}>
+                      <td>{l.lp}</td>
+                      <td>{l.name || <span className="muted">—</span>}</td>
+                      <td><b>{l.value}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn btn-ghost" onClick={download} disabled={!maxLp}>
+            <Download size={15} /> Pobierz CSV
+          </button>
+          <button className="btn btn-primary" onClick={copy} disabled={!maxLp}>
+            <Copy size={15} /> Kopiuj kolumnę
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

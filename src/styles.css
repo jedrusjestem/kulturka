@@ -2954,3 +2954,11 @@ a.social-chip:hover {
   line-height: 1.6;
   color: var(--navy-800);
 }
+
+/* podgląd kolumny do pliku obecności */
+.sheet-table { width: 100%; border-collapse: collapse; }
+.sheet-table th, .sheet-table td { padding: 5px 10px; border-bottom: 1px solid var(--border, #e5e7eb); text-align: left; }
+.sheet-table th { position: sticky; top: 0; background: var(--surface, #fff); font-weight: 600; }
+.sheet-table td:first-child, .sheet-table th:first-child { width: 48px; color: var(--muted, #6b7280); }
+.sheet-table td:last-child, .sheet-table th:last-child { width: 96px; text-align: center; }
+.sheet-table tr.on td:last-child { color: #15803d; }
