@@ -74,7 +74,7 @@ export default function Profile() {
   if (!socials.facebook && p.facebook) socials.facebook = p.facebook;
   if (!socials.website && p.website) socials.website = p.website;
   const links = filledSocials(socials);
-  const hasInfo = p.faculty || p.study_field || p.study_year || p.approved_at || stats;
+  const hasInfo = p.faculty || p.study_field || p.study_year || p.created_at || stats;
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
@@ -200,9 +200,9 @@ export default function Profile() {
                 </span>
               </div>
             )}
-            {p.approved_at && (
+            {p.created_at && (
               <div className="info-row muted small">
-                <CalendarCheck size={18} /> W komisji od {fmtDate(p.approved_at)}
+                <CalendarCheck size={18} /> Konto od {fmtDate(p.created_at)}
               </div>
             )}
           </div>
