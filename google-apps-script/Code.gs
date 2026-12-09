@@ -382,6 +382,17 @@ function meetingReminders(settings) {
   });
 }
 
+// Nadawca e-maili: nazwa i adres do odpowiedzi z ustawień aplikacji (Panel zarządu).
+// Pusty adres do odpowiedzi = aktualny przewodniczący komisji.
+function mailSender(settings) {
+  let replyTo = String(settings.mail_reply_to || '').trim();
+  if (!replyTo) {
+    const chair = (sb('GET', 'profiles?select=email&role=eq.chair&order=approved_at.desc.nullslast&limit=1') || [])[0];
+    replyTo = chair ? chair.email : '';
+  }
+  return { name: String(settings.mail_sender_name || '').trim() || 'Kulturka – KKiP SS PWr', replyTo: replyTo };
+}
+
 function processNotifications(settings) {
   let quota = MailApp.getRemainingDailyQuota();
   if (quota < 3) {
@@ -391,6 +402,7 @@ function processNotifications(settings) {
   const rows =
     sb('GET', 'notifications?select=id,user_id,subject,body,link,profile:profiles(email,full_name,notify_email)&sent_at=is.null&order=created_at&limit=300') || [];
   if (!rows.length) return;
+  const sender = mailSender(settings);
   const byUser = {};
   rows.forEach((r) => (byUser[r.user_id] = byUser[r.user_id] || []).push(r));
   const appUrl = settings.app_url || '';
@@ -405,7 +417,9 @@ function processNotifications(settings) {
     }
     const subject = list.length === 1 ? list[0].subject : 'Kulturka: ' + list.length + ' nowe powiadomienia';
     try {
-      MailApp.sendEmail({ to: p.email, subject: subject, htmlBody: emailHtml(p.full_name, list, appUrl), name: 'Kulturka – KKiP SS PWr' });
+      const mail = { to: p.email, subject: subject, htmlBody: emailHtml(p.full_name, list, appUrl), name: sender.name };
+      if (sender.replyTo) mail.replyTo = sender.replyTo;
+      MailApp.sendEmail(mail);
       quota--;
       sb('PATCH', filter, { sent_at: new Date().toISOString() });
     } catch (err) {

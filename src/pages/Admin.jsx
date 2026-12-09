@@ -504,6 +504,8 @@ function SettingsTab({ canEdit }) {
         meeting_reminders: !!s.meeting_reminders,
         backups_enabled: s.backups_enabled !== false,
         community_enabled: s.community_enabled !== false,
+        mail_sender_name: (s.mail_sender_name || '').trim() || 'Kulturka – KKiP SS PWr',
+        mail_reply_to: (s.mail_reply_to || '').trim(),
         app_url: window.location.origin + window.location.pathname,
       });
       toast.success('Zapisano ustawienia');
@@ -583,6 +585,27 @@ function SettingsTab({ canEdit }) {
           zatwierdzenie konta, przyjęcie do wydarzenia, zgłoszenia do wydarzeń (dla sztabu) oraz ogłoszenia z zaznaczonym „wyślij e-mail”.
           Każdy może wyłączyć e-maile w swoim profilu.
         </p>
+        <div className="grid grid-2" style={{ gap: 12 }}>
+          <div className="field">
+            <label>Nazwa nadawcy</label>
+            <input className="input" value={s.mail_sender_name ?? 'Kulturka – KKiP SS PWr'} onChange={set('mail_sender_name')} disabled={!canEdit}
+              maxLength={80} placeholder="Kulturka – KKiP SS PWr" />
+            <span className="hint">Tak podpisane są maile w skrzynce odbiorcy.</span>
+          </div>
+          <div className="field">
+            <label>Odpowiedzi na maile trafiają do</label>
+            <input className="input" type="email" value={s.mail_reply_to ?? ''} onChange={set('mail_reply_to')} disabled={!canEdit}
+              placeholder="puste = aktualny przewodniczący" />
+            <span className="hint">Zostaw puste, a odpowiedzi same trafią do osoby z rolą przewodniczącego – także po zmianie zarządu.</span>
+          </div>
+        </div>
+        <div className="alert" style={{ fontSize: 13 }}>
+          <Info size={16} />
+          <div>
+            Sam adres nadawcy to konto Google, na którym działa skrypt (Google nie pozwala go podmienić). Przy zmianie zarządu nowa osoba uruchamia skrypt na
+            swoim koncie według instrukcji w <b>docs/GOOGLE.md</b> (ok. 10 minut) – dane w aplikacji zostają bez zmian.
+          </div>
+        </div>
         <label className="check">
           <input type="checkbox" checked={!!s.meeting_reminders} disabled={!canEdit}
             onChange={(e) => setS((x) => ({ ...x, meeting_reminders: e.target.checked }))} />

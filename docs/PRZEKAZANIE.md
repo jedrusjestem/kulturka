@@ -87,3 +87,12 @@ Aplikacja przetwarza: imię i nazwisko, e-mail, opcjonalnie telefon/zdjęcie/opi
 - Statyczny QR „wizytówka” w profilu tylko otwiera stronę profilu – nie liczy się jako obecność.
 - Klucz `service_role` istnieje wyłącznie we właściwościach skryptu Google – nie ma go w repozytorium ani w aplikacji.
 - Każda zmiana roli trafia do **Dziennika** w panelu zarządu.
+
+## Zmiana zarządu – maile i skrypt Google
+
+Komisja nie ma własnego konta Google, więc skrypt (agendy, arkusze, maile, kopie) działa na prywatnym koncie kogoś z zarządu.
+
+1. **Nazwa nadawcy i adres do odpowiedzi** – Panel zarządu → Google i ustawienia. Puste pole „Odpowiedzi trafiają do” = automatycznie aktualny przewodniczący.
+2. **Konto, z którego idą maile** – nowa osoba robi kroki z `docs/GOOGLE.md` na swoim koncie (ok. 10 min): nowy projekt, wklejenie `Code.gs` i `appsscript.json`, właściwości `SUPABASE_URL` i `SUPABASE_SERVICE_KEY`, funkcja `setup`, wdrożenie jako aplikacja internetowa.
+3. W panelu wklej nowy folder i nowy adres wdrożenia → Zapisz.
+4. Poprzednia osoba: przekaż folder ze starymi agendami/arkuszami (Udostępnij → ustaw jako właściciela), a potem w swoim projekcie Apps Script usuń wyzwalacze (⏰ Wyzwalacze) albo cały projekt – inaczej dwa skrypty działałyby równolegle.

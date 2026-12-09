@@ -7,6 +7,11 @@
 -- wyłącznik Społeczności (posty, story) – zarządza przewodniczący / admin
 alter table public.app_settings add column if not exists community_enabled boolean not null default true;
 
+-- e-maile: nazwa nadawcy i adres do odpowiedzi (zmieniane w panelu przy zmianie zarządu)
+-- mail_reply_to puste = odpowiedzi trafiają automatycznie do aktualnego przewodniczącego
+alter table public.app_settings add column if not exists mail_sender_name text not null default 'Kulturka – KKiP SS PWr';
+alter table public.app_settings add column if not exists mail_reply_to text not null default '';
+
 -- spotkanie ogólne = obecność można potwierdzić bez logowania, wybierając siebie z listy
 alter table public.meetings add column if not exists is_general boolean not null default false;
 

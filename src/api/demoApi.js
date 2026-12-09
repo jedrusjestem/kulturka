@@ -209,6 +209,8 @@ function seed() {
       drive_folder_id: '',
       apps_script_url: '',
       agenda_template_id: '',
+      mail_sender_name: 'Kulturka – KKiP SS PWr',
+      mail_reply_to: '',
       updated_at: now(),
     },
   };
