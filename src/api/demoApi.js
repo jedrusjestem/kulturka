@@ -983,7 +983,7 @@ export function createDemoApi() {
       if (err) return { ok: false, error: err };
       const c = db.checkins[meetingId];
       const nw = checkinWindow();
-      if (w > nw || w < nw - 20 || (await hmacHex(c.secret, `GT.${meetingId}.${w}`)).slice(0, 16) !== ticket)
+      if (w > nw || w < nw - 1 || (await hmacHex(c.secret, `GT.${meetingId}.${w}`)).slice(0, 16) !== ticket)
         return { ok: false, expired: true, error: 'Minęło za dużo czasu – zeskanuj ponownie kod wyświetlany na sali' };
       let uid = null;
       let name = null;

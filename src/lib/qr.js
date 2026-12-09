@@ -35,10 +35,10 @@ export function profileUrl(userId) {
 }
 
 // ---------------------------------------------------------------------
-//  Kod sali: rotujący co 15 s link do samodzielnego potwierdzenia obecności
+//  Kod sali: rotujący co 5 min link do samodzielnego potwierdzenia obecności
 //  (ten sam algorytm w SQL: public.self_check_in)
 // ---------------------------------------------------------------------
-export const CHECKIN_WINDOW_SECONDS = 15;
+export const CHECKIN_WINDOW_SECONDS = 300;
 export const checkinWindow = (date = Date.now()) => Math.floor(date / 1000 / CHECKIN_WINDOW_SECONDS);
 
 export async function makeCheckinCode(secret, meetingId, w) {

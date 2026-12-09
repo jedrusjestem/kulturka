@@ -9,8 +9,8 @@ import { Modal, useConfirm, useToast } from './ui';
 import { CHECKIN_WINDOW_SECONDS, checkinUrl, checkinWindow, makeCheckinCode, parseCheckinUrl } from '../lib/qr';
 
 /**
- * Ekran sali: duży kod QR zmieniający się co 15 s. Członek skanuje go i potwierdza obecność.
- * Zdjęcie / zrzut ekranu przestaje działać po ok. 30 s, a „Przelosuj” unieważnia wszystkie stare kody.
+ * Ekran sali: duży kod QR zmieniający się co 5 min. Członek skanuje go i potwierdza obecność.
+ * Zdjęcie / zrzut ekranu przestaje działać po 5–10 min, a „Przelosuj” unieważnia wszystkie stare kody.
  */
 export function CheckInDisplay({ meeting, total, onClose }) {
   const toast = useToast();
@@ -51,7 +51,7 @@ export function CheckInDisplay({ meeting, total, onClose }) {
     return () => lock?.release?.().catch(() => {});
   }, []);
 
-  // nowy kod co 15 s
+  // nowy kod co 5 min
   useEffect(() => {
     if (!secret) return;
     let last = -1;
@@ -119,7 +119,7 @@ export function CheckInDisplay({ meeting, total, onClose }) {
             <div style={{ width: `${(left / CHECKIN_WINDOW_SECONDS) * 100}%` }} />
           </div>
           <div className="small muted center" style={{ marginTop: 8 }}>
-            Nowy kod za {left}s · stare kody i zrzuty ekranu wygasają po ok. 30 s
+            Nowy kod za {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} · poprzedni kod działa jeszcze 5 min po zmianie
           </div>
         </div>
       )}

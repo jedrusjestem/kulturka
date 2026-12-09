@@ -20,7 +20,7 @@
 
 ## Kod na salę (samodzielne zaznaczanie obecności)
 
-- Na stronie spotkania osoba sprawdzająca obecność klika **„Kod na salę”** – na ekranie (np. rzutniku) pojawia się kod QR zmieniający się co 15 s.
+- Na stronie spotkania osoba sprawdzająca obecność klika **„Kod na salę”** – na ekranie (np. rzutniku) pojawia się kod QR zmieniający się co 5 minut.
 - Członek skanuje go aparatem albo w aplikacji (Start → „Zeskanuj kod z sali”) i klika „Jestem obecny/a”.
 - Zabezpieczenia: kod ważny ok. 30 s (zdjęcie/zrzut ekranu szybko wygasa), działa tylko gdy ekran sali jest otwarty i tylko w czasie spotkania (±2 h), „Przelosuj kod” unieważnia wszystkie wcześniejsze kody. Nie da się w 100% wykluczyć, że ktoś na sali wyśle koledze zdjęcie w ciągu tych kilkunastu sekund – w razie wątpliwości przelosuj kod.
 
