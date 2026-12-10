@@ -379,8 +379,19 @@ export function createSupabaseApi(url, anonKey) {
     async listAllEventMembers() {
       return check(await sb.from('event_members').select('event_id, user_id, role, status'));
     },
-    async applyToEvent(eventId, role, note) {
-      check(await sb.from('event_members').insert({ event_id: eventId, user_id: await uid(), role, note, status: 'applied' }));
+    async applyToEvent(eventId, role, note, positionId) {
+      const row = { event_id: eventId, user_id: await uid(), role, note, status: 'applied' };
+      if (positionId) row.position_id = positionId;
+      check(await sb.from('event_members').insert(row));
+    },
+    /** Stanowiska w rekrutacji do sztabu – sama nazwa i opis, bez uprawnień (część 14) */
+    async listEventPositions(eventId) {
+      const { data, error } = await sb.rpc('event_positions', { p_event: eventId });
+      return error ? [] : data || [];
+    },
+    /** Koordynator główny wybiera osobę na stanowisko, na które się zgłosiła */
+    async acceptStaffPosition(eventId, userId, positionId) {
+      check(await sb.rpc('accept_staff_position', { p_event: eventId, p_user: userId, p_position: positionId || null }));
     },
     async addEventMember(eventId, userId, role) {
       check(

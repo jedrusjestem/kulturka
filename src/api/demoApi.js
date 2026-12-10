@@ -1201,13 +1201,46 @@ export function createDemoApi() {
     async listAllEventMembers() {
       return db.eventMembers.filter((m) => m.status === 'accepted' || m.user_id === sessionUserId());
     },
-    async applyToEvent(eventId, role, note) {
+    async listEventPositions(eventId) {
+      const asg = db.eventRoleAssignments || [];
+      return (db.eventRoles || [])
+        .filter((r) => r.event_id === eventId && r.in_recruitment !== false)
+        .map((r) => ({ id: r.id, name: r.name, color: r.color, description: r.description, filled: asg.some((a) => a.role_id === r.id && (!a.expires_at || new Date(a.expires_at) > new Date())) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+    },
+    async acceptStaffPosition(eventId, userId, positionId) {
+      await delay();
+      deny(isEvAdmin(me(), eventId), 'Na stanowiska wybiera koordynator główny');
+      const m = db.eventMembers.find((x) => x.event_id === eventId && x.user_id === userId);
+      deny(m, 'Ta osoba nie zgłosiła się do wydarzenia');
+      const pos = positionId || m.position_id || null;
+      Object.assign(m, { status: 'accepted', role: m.role === 'coordinator' ? m.role : 'staff', position_id: pos, decided_by: me().id, decided_at: now() });
+      if (pos) {
+        db.eventRoleAssignments = db.eventRoleAssignments || [];
+        const a = db.eventRoleAssignments.find((x) => x.role_id === pos && x.user_id === userId);
+        if (a) a.expires_at = null;
+        else db.eventRoleAssignments.push({ id: uuid(), event_id: eventId, role_id: pos, user_id: userId, expires_at: null, granted_by: me().id, created_at: now() });
+      }
+      save();
+    },
+    async applyToEvent(eventId, role, note, positionId) {
       await delay();
       const u = me();
       const e = db.events.find((x) => x.id === eventId);
       deny(e && trackOpen(e, role === 'staff' ? 'staff' : 'crew'), `Rekrutacja do ${role === 'staff' ? 'sztabu' : 'kadry'} tego wydarzenia jest zamknięta`);
       deny(!db.eventMembers.some((m) => m.event_id === eventId && m.user_id === u.id), 'Już się zgłosiłeś(-aś) do tego wydarzenia');
-      db.eventMembers.push({ event_id: eventId, user_id: u.id, role: role === 'staff' ? 'staff' : 'crew', status: 'applied', note: note || '', created_at: now() });
+      let position_id = null;
+      if (role === 'staff') {
+        const pos = await this.listEventPositions(eventId);
+        if (pos.length) {
+          const p = pos.find((x) => x.id === positionId);
+          deny(positionId, 'Wybierz stanowisko, na które się zgłaszasz');
+          deny(p, 'Nie ma takiego stanowiska w rekrutacji');
+          deny(!p.filled, 'To stanowisko jest już obsadzone');
+          position_id = p.id;
+        }
+      }
+      db.eventMembers.push({ event_id: eventId, user_id: u.id, role: role === 'staff' ? 'staff' : 'crew', position_id, status: 'applied', note: note || '', created_at: now() });
       save();
     },
     async addEventMember(eventId, userId, role) {
@@ -1445,7 +1478,7 @@ export function createDemoApi() {
         save();
         return x;
       }
-      const x = { color: '#45B0E5', description: '', can_post: false, can_manage_team: false, can_manage_meetings: false, can_scan: false, ...r, id: uuid(), created_at: now() };
+      const x = { color: '#45B0E5', description: '', in_recruitment: true, can_post: false, can_manage_team: false, can_manage_meetings: false, can_scan: false, ...r, id: uuid(), created_at: now() };
       db.eventRoles.push(x);
       save();
       return x;

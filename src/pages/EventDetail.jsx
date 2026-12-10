@@ -63,7 +63,7 @@ export default function EventDetail() {
     ep.member && ['wazne', Megaphone, 'Ważne'],
     ['zespol', Users, 'Zespół'],
     ep.member && ['spotkania', CalendarDays, 'Spotkania'],
-    ep.admin && ['role', Tags, 'Role'],
+    ep.admin && ['role', Tags, 'Stanowiska'],
     ep.admin && ['ustawienia', Settings, 'Ustawienia'],
   ].filter(Boolean);
   const pendingApps = members.filter((m) => m.status === 'applied').length;
@@ -184,9 +184,16 @@ function ApplyModal({ event, onClose, onDone }) {
   const toast = useToast();
   const crewOpen = trackOpen(event, 'crew');
   const staffOpen = trackOpen(event, 'staff');
-  const [role, setRole] = useState(crewOpen ? 'crew' : 'staff');
+  const [role, setRole] = useState(staffOpen ? 'staff' : 'crew');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [positions, setPositions] = useState(null);
+  const [positionId, setPositionId] = useState('');
+  useEffect(() => {
+    if (staffOpen) api.listEventPositions(event.id).then(setPositions).catch(() => setPositions([]));
+  }, [event.id, staffOpen]);
+  const needPosition = role === 'staff' && positions?.length > 0;
+  const freePositions = (positions || []).filter((x) => !x.filled);
   return (
     <Modal
       title={`Zgłoszenie: ${event.name}`}
@@ -199,11 +206,11 @@ function ApplyModal({ event, onClose, onDone }) {
           </button>
           <button
             className="btn btn-primary"
-            disabled={busy}
+            disabled={busy || (needPosition && !positionId) || (role === 'staff' && staffOpen && positions === null)}
             onClick={async () => {
               setBusy(true);
               try {
-                await api.applyToEvent(event.id, role, note.trim());
+                await api.applyToEvent(event.id, role, note.trim(), role === 'staff' ? positionId || null : null);
                 toast.success('Wysłano zgłoszenie – sztab wydarzenia je rozpatrzy');
                 onDone();
               } catch (e) {
@@ -221,23 +228,44 @@ function ApplyModal({ event, onClose, onDone }) {
         <div className="field">
           <label>Chcę dołączyć do</label>
           <div className="tabs">
-            {crewOpen && (
-              <button type="button" className={`tab ${role === 'crew' ? 'active' : ''}`} onClick={() => setRole('crew')}>
-                Kadry
-              </button>
-            )}
             {staffOpen && (
               <button type="button" className={`tab ${role === 'staff' ? 'active' : ''}`} onClick={() => setRole('staff')}>
                 Sztabu
               </button>
             )}
+            {crewOpen && (
+              <button type="button" className={`tab ${role === 'crew' ? 'active' : ''}`} onClick={() => setRole('crew')}>
+                Kadry
+              </button>
+            )}
           </div>
           <span className="hint">
             {role === 'staff'
-              ? 'Sztab organizuje wydarzenie (jak zarząd). O przyjęciu do sztabu decyduje koordynator główny.'
+              ? 'Sztab organizuje wydarzenie. Koordynator główny sam wybiera, kto obejmie dane stanowisko.'
               : 'Kadra pomaga przy realizacji wydarzenia. Zgłoszenie rozpatruje sztab.'}
           </span>
         </div>
+        {needPosition && (
+          <div className="field">
+            <label>Stanowisko</label>
+            {freePositions.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>Wszystkie stanowiska w sztabie są już obsadzone.</p>
+            ) : (
+              <div className="stack" style={{ gap: 8 }}>
+                {positions.map((x) => (
+                  <label key={x.id} className="check" style={{ opacity: x.filled ? 0.5 : 1, alignItems: 'flex-start' }}>
+                    <input type="radio" name="position" disabled={x.filled} checked={positionId === x.id} onChange={() => setPositionId(x.id)} />
+                    <span>
+                      <b>{x.name}</b>
+                      {x.filled && <span className="muted"> · obsadzone</span>}
+                      {x.description && <div className="tiny muted">{x.description}</div>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div className="field">
           <label>Notatka (opcjonalnie)</label>
           <textarea className="textarea" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
@@ -495,6 +523,9 @@ function Team({ event, members, ep, reload, roleData }) {
       .map((a) => roleData.roles.find((r) => r.id === a.role_id))
       .filter(Boolean);
   const by = (role) => members.filter((m) => m.status === 'accepted' && m.role === role);
+  const posName = (pid) => (pid ? roleData.roles.find((r) => r.id === pid)?.name : null);
+  const posFilled = (pid) =>
+    !!pid && roleData.assignments.some((a) => a.role_id === pid && (!a.expires_at || new Date(a.expires_at) > new Date()));
 
   const act = async (fn, msg) => {
     try {
@@ -622,14 +653,23 @@ function Team({ event, members, ep, reload, roleData }) {
               <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                 <b className="small">{m.profile?.full_name}</b>
                 <div className="tiny muted">
-                  chce do: <b>{m.role === 'staff' ? 'sztabu' : 'kadry'}</b> · {relTime(m.created_at)}
+                  chce do: <b>{m.role === 'staff' ? 'sztabu' : 'kadry'}</b>
+                  {posName(m.position_id) && (
+                    <>
+                      {' '}· stanowisko: <b>{posName(m.position_id)}</b>
+                    </>
+                  )}{' '}
+                  · {relTime(m.created_at)}
                 </div>
                 {m.note && <div className="small" style={{ marginTop: 4 }}>„{m.note}”</div>}
               </div>
               <div className="row row-wrap" style={{ gap: 6 }}>
                 {ep.admin && m.role === 'staff' && (
-                  <button className="btn btn-success btn-sm" onClick={() => act(() => api.updateEventMember(event.id, m.user_id, { status: 'accepted', role: 'staff' }), 'Przyjęto do sztabu')}>
-                    <Check size={15} /> Do sztabu
+                  <button className="btn btn-success btn-sm"
+                    disabled={posFilled(m.position_id)}
+                    title={posFilled(m.position_id) ? 'To stanowisko jest już obsadzone' : undefined}
+                    onClick={() => act(() => api.acceptStaffPosition(event.id, m.user_id, m.position_id), m.position_id ? `Wybrano na stanowisko: ${posName(m.position_id)}` : 'Przyjęto do sztabu')}>
+                    <Check size={15} /> {m.position_id ? 'Wybierz na stanowisko' : 'Do sztabu'}
                   </button>
                 )}
                 <button className={`btn btn-sm ${m.role === 'staff' && ep.admin ? 'btn-secondary' : 'btn-success'}`}
@@ -877,16 +917,17 @@ function EventRoles({ event, members, roleData, reload }) {
     <>
       <div className="row" style={{ marginBottom: 14 }}>
         <p className="small muted" style={{ flex: 1 }}>
-          Twórz własne funkcje w zespole (np. „Koordynator ds. kadry”, „Odpowiedzialny za scenę”) i sam decyduj, co mogą.
+          Utwórz stanowiska w sztabie (np. „Koordynator ds. promocji”) i nadaj im uprawnienia. W rekrutacji do sztabu członkowie zgłaszają się na
+          konkretne stanowisko – widzą tylko nazwę i opis, nie uprawnienia. Ty wybierasz osobę w zakładce „Zespół”. Uprawnienia możesz zmienić w każdej chwili.
         </p>
-        <button className="btn btn-primary" onClick={() => setEdit({ event_id: event.id, name: '', color: EV_COLORS[0], description: '', can_post: false, can_manage_team: false, can_manage_meetings: false, can_scan: false })}>
-          <Plus size={17} /> <span className="hide-mobile">Nowa rola</span>
+        <button className="btn btn-primary" onClick={() => setEdit({ event_id: event.id, name: 'Koordynator ds. ', color: EV_COLORS[0], description: '', in_recruitment: true, can_post: false, can_manage_team: false, can_manage_meetings: false, can_scan: false })}>
+          <Plus size={17} /> <span className="hide-mobile">Nowe stanowisko</span>
         </button>
       </div>
       {roleData.roles.length === 0 ? (
         <div className="card">
-          <Empty icon={Tags} title="Brak ról w wydarzeniu">
-            Utwórz pierwszą rolę i przypisz ją osobom z zespołu.
+          <Empty icon={Tags} title="Brak stanowisk">
+            Utwórz pierwsze stanowisko, np. „Koordynator ds. promocji”. Pojawi się w rekrutacji do sztabu.
           </Empty>
         </div>
       ) : (
@@ -896,7 +937,14 @@ function EventRoles({ event, members, roleData, reload }) {
             return (
               <div key={r.id} className="card card-pad" style={{ borderLeft: `4px solid ${r.color}` }}>
                 <div className="row">
-                  <h3 style={{ flex: 1 }}>{r.name}</h3>
+                  <h3 style={{ flex: 1 }}>
+                    {r.name}{' '}
+                    {r.in_recruitment !== false && (
+                      <span className={`badge ${asg.length ? 'badge-success' : 'badge-pending'}`} style={{ verticalAlign: 'middle' }}>
+                        {asg.length ? 'obsadzone' : 'wolne – w rekrutacji'}
+                      </span>
+                    )}
+                  </h3>
                   <button className="btn btn-ghost btn-icon btn-sm" style={{ width: 32, height: 32 }} onClick={() => setEdit(r)} aria-label="Edytuj">
                     <Pencil size={15} />
                   </button>
@@ -905,8 +953,8 @@ function EventRoles({ event, members, roleData, reload }) {
                     style={{ width: 32, height: 32 }}
                     aria-label="Usuń"
                     onClick={async () => {
-                      if (await confirm({ message: `Usunąć rolę „${r.name}”? Zostanie odebrana wszystkim.`, danger: true, confirmText: 'Usuń' }))
-                        act(() => api.deleteEventRole(r.id), 'Usunięto rolę');
+                      if (await confirm({ message: `Usunąć stanowisko „${r.name}”? Zostanie odebrane wszystkim.`, danger: true, confirmText: 'Usuń' }))
+                        act(() => api.deleteEventRole(r.id), 'Usunięto stanowisko');
                     }}
                   >
                     <Trash2 size={15} />
@@ -945,7 +993,7 @@ function EventRoles({ event, members, roleData, reload }) {
           onSave={async (r) => {
             await api.saveEventRole(r);
             setEdit(null);
-            toast.success('Zapisano rolę');
+            toast.success('Zapisano stanowisko');
             reload();
           }}
         />
@@ -958,7 +1006,7 @@ function EventRoles({ event, members, roleData, reload }) {
           onSave={async (userId, until) => {
             await api.assignEventRole(event.id, grant.id, userId, until);
             setGrant(null);
-            toast.success('Przypisano rolę');
+            toast.success('Przypisano stanowisko');
             reload();
           }}
         />
@@ -974,7 +1022,7 @@ function EventRoleModal({ role, onClose, onSave }) {
   const set = (k) => (e) => setR((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   return (
     <Modal
-      title={role.id ? 'Edytuj rolę' : 'Nowa rola w wydarzeniu'}
+      title={role.id ? 'Edytuj stanowisko' : 'Nowe stanowisko'}
       onClose={onClose}
       footer={
         <>
@@ -987,8 +1035,8 @@ function EventRoleModal({ role, onClose, onSave }) {
             onClick={async () => {
               setBusy(true);
               try {
-                const { id, event_id, name, color, description, can_post, can_manage_team, can_manage_meetings, can_scan } = r;
-                await onSave({ id, event_id, name: name.trim(), color, description: description.trim(), can_post, can_manage_team, can_manage_meetings, can_scan });
+                const { id, event_id, name, color, description, in_recruitment, can_post, can_manage_team, can_manage_meetings, can_scan } = r;
+                await onSave({ id, event_id, name: name.trim(), color, description: (description || '').trim(), in_recruitment: in_recruitment !== false, can_post, can_manage_team, can_manage_meetings, can_scan });
               } catch (e) {
                 toast.error(e);
                 setBusy(false);
@@ -1002,11 +1050,11 @@ function EventRoleModal({ role, onClose, onSave }) {
     >
       <div className="stack">
         <div className="field">
-          <label>Nazwa funkcji</label>
-          <input className="input" maxLength={60} value={r.name} onChange={set('name')} placeholder="np. Koordynator ds. kadry" />
+          <label>Nazwa stanowiska</label>
+          <input className="input" maxLength={60} value={r.name} onChange={set('name')} placeholder="np. Koordynator ds. promocji" autoFocus />
         </div>
         <div className="field">
-          <label>Opis (od czego jest)</label>
+          <label>Opis (widoczny w rekrutacji)</label>
           <input className="input" value={r.description} onChange={set('description')} placeholder="np. rekrutacja i grafik wolontariuszy" />
         </div>
         <div className="field">
@@ -1017,14 +1065,18 @@ function EventRoleModal({ role, onClose, onSave }) {
             ))}
           </div>
         </div>
-        <div className="label">Uprawnienia w wydarzeniu</div>
+        <label className="check">
+          <input type="checkbox" checked={r.in_recruitment !== false} onChange={(e) => setR((x) => ({ ...x, in_recruitment: e.target.checked }))} />
+          <span>Pokaż w rekrutacji do sztabu (członkowie mogą się zgłaszać na to stanowisko)</span>
+        </label>
+        <div className="label">Uprawnienia (niewidoczne dla zgłaszających się – możesz je zmienić później)</div>
         {EV_PERMS.map(([k, l]) => (
           <label key={k} className="check">
             <input type="checkbox" checked={!!r[k]} onChange={set(k)} />
             <span>{l}</span>
           </label>
         ))}
-        <p className="hint">Rolę możesz nadać tylko osobom z zespołu wydarzenia. Po wygaśnięciu terminu uprawnienia znikają automatycznie.</p>
+        <p className="hint">Stanowisko możesz też nadać ręcznie osobie z zespołu („Przypisz”). Po wygaśnięciu terminu uprawnienia znikają automatycznie.</p>
       </div>
     </Modal>
   );
